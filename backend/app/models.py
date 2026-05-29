@@ -1,0 +1,122 @@
+from pydantic import BaseModel
+from typing import Optional
+
+
+# Auth
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    invite_code: str
+    encrypted_blob: str
+    salt: str
+    iv: str
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    token: str
+    encrypted_blob: str
+    salt: str
+    iv: str
+    role: str
+    totp_enabled: bool
+    passkey_enabled: bool
+
+
+class TotpLoginRequest(BaseModel):
+    username: str
+    code: str
+
+
+class TotpSetupRequest(BaseModel):
+    secret: str
+    code: str
+
+
+class AdminUpgradeRequest(BaseModel):
+    method: str  # "totp" | "passkey" | "password"
+    code: Optional[str] = None
+    password: Optional[str] = None
+
+
+# Users
+class BlobUpdateRequest(BaseModel):
+    encrypted_blob: str
+    salt: str
+    iv: str
+
+
+class PasswordChangeRequest(BaseModel):
+    old_password: str
+    new_encrypted_blob: str
+    salt: str
+    iv: str
+
+
+# Rooms
+class RoomCreateRequest(BaseModel):
+    name: str
+    encrypted_config: str
+    config_iv: str
+
+
+class RoomUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    encrypted_config: Optional[str] = None
+    config_iv: Optional[str] = None
+
+
+class MessageCreateRequest(BaseModel):
+    content: str
+    iv: str
+    speaker: str = "用户"
+
+
+class RoomResponse(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    encrypted_config: str
+    config_iv: str
+    created_at: str
+    updated_at: str
+
+
+class MessageResponse(BaseModel):
+    id: int
+    room_id: int
+    role: str
+    speaker: str
+    content: str
+    iv: str
+    created_at: str
+
+
+# Admin
+class InviteCreateRequest(BaseModel):
+    expires_in_days: int = 7
+
+
+class RecoveryRequest(BaseModel):
+    user_id: int
+
+
+class RecoveryResetRequest(BaseModel):
+    recovery_key: str
+    new_encrypted_blob: str
+    salt: str
+    iv: str
+
+
+# Setup
+class SetupInitRequest(BaseModel):
+    token: str
+    username: str
+    password: str
+    encrypted_blob: str
+    salt: str
+    iv: str

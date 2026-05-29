@@ -1,0 +1,63 @@
+import httpx
+import json
+from typing import AsyncIterator
+
+
+def build_request_body(model: str, messages: list[dict], stream: bool = True) -> dict:
+    return {"model": model, "messages": messages, "stream": stream}
+
+
+async def call_ai_stream(
+    base_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict],
+    timeout: float = 30.0,
+) -> AsyncIterator[str]:
+    """Call OpenAI-compatible API with streaming. Yields content deltas."""
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    body = build_request_body(model, messages, stream=True)
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", url, headers=headers, json=body) as response:
+            if response.status_code != 200:
+                error_body = await response.aread()
+                raise httpx.HTTPStatusError(
+                    f"AI API error: {response.status_code}",
+                    request=response.request,
+                    response=response,
+                )
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data = line[6:]
+                if data.strip() == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                    delta = chunk.get("choices", [{}])[0].get("delta", {})
+                    content = delta.get("content", "")
+                    if content:
+                        yield content
+                except json.JSONDecodeError:
+                    continue
+
+
+async def call_ai_sync(
+    base_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict],
+    timeout: float = 30.0,
+) -> str:
+    """Call OpenAI-compatible API without streaming. Returns full response."""
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    body = build_request_body(model, messages, stream=False)
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(url, headers=headers, json=body)
+        resp.raise_for_status()
+        data = resp.json()
+        return data["choices"][0]["message"]["content"]

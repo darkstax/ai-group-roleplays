@@ -2,7 +2,7 @@
   <div>
     <div class="mb-4">
       <h2 class="text-xl font-bold">AI 服务商配置</h2>
-      <p class="text-sm text-gray-400 mt-1">
+      <p class="text-sm mt-1" style="color: var(--theme-text-muted)">
         管理各个 AI 服务商的 API Key，密钥会加密存储在服务端。
       </p>
     </div>
@@ -12,7 +12,7 @@
         <el-table-column prop="name" label="服务商" width="140" />
         <el-table-column prop="base_url" label="Base URL" min-width="200">
           <template #default="{ row }">
-            <span class="text-xs font-mono text-gray-500">{{ row.base_url }}</span>
+            <span class="text-xs font-mono" style="color: var(--theme-text-muted)">{{ row.base_url }}</span>
           </template>
         </el-table-column>
         <el-table-column label="支持模型" min-width="240">

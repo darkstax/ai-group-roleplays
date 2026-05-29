@@ -1,5 +1,5 @@
 <template>
-  <div class="flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 to-slate-700">
+  <div class="flex items-center justify-center min-h-screen" style="background: var(--theme-bg)">
     <el-card class="w-96">
       <template #header>
         <h2 class="text-xl font-bold text-center">注册</h2>
@@ -17,7 +17,7 @@
         <el-button type="primary" native-type="submit" @click="handleRegister" :loading="loading" class="w-full">注册</el-button>
       </el-form>
       <div class="text-center mt-4">
-        <router-link to="/login" class="text-blue-400 text-sm">已有账号？登录</router-link>
+        <router-link to="/login" class="text-sm" style="color: var(--theme-accent)">已有账号？登录</router-link>
       </div>
     </el-card>
   </div>

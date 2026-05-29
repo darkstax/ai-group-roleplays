@@ -62,7 +62,7 @@
       <!-- Not enabled - setup flow -->
       <template v-else>
         <div v-if="!totpSetup.uri">
-          <p class="text-sm text-gray-400 mb-4">
+          <p class="text-sm mb-4" style="color: var(--theme-text-muted)">
             启用 TOTP 两步验证后，登录时需要输入动态验证码，提升账户安全性。
           </p>
           <el-button type="primary" :loading="totpSetup.loading" @click="handleFetchTotpUri">
@@ -77,9 +77,9 @@
             :closable="false"
             show-icon
           />
-          <div class="bg-gray-800 rounded p-4 break-all">
-            <p class="text-xs text-gray-400 mb-1">TOTP URI（复制到验证器应用）：</p>
-            <p class="text-sm text-gray-200 font-mono select-all">{{ totpSetup.uri }}</p>
+          <div class="rounded p-4 break-all" style="background: var(--theme-surface)">
+            <p class="text-xs mb-1" style="color: var(--theme-text-muted)">TOTP URI（复制到验证器应用）：</p>
+            <p class="text-sm font-mono select-all" style="color: var(--theme-text-secondary)">{{ totpSetup.uri }}</p>
           </div>
           <el-form @submit.prevent="handleVerifyTotp">
             <el-form-item label="验证码">
@@ -118,7 +118,7 @@
           <div class="flex items-center justify-between">
             <div>
               <div class="font-medium">Passkey 唯一登录</div>
-              <div class="text-xs text-gray-400 mt-1">
+              <div class="text-xs mt-1" style="color: var(--theme-text-muted)">
                 开启后，Passkey 登录无需再输入密码解锁数据。
                 <el-tag size="small" type="warning" class="ml-1">安全性降低</el-tag>
               </div>
@@ -129,7 +129,7 @@
       </template>
 
       <template v-else>
-        <p class="text-sm text-gray-400 mb-4">
+        <p class="text-sm mb-4" style="color: var(--theme-text-muted)">
           使用 Passkey（指纹、面部识别或安全密钥）登录，无需输入密码。
         </p>
         <el-button type="primary" :loading="passkeyLoading" @click="handleRegisterPasskey">

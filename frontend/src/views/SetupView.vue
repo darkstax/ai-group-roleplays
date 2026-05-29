@@ -1,5 +1,5 @@
 <template>
-  <div class="flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 to-slate-700">
+  <div class="flex items-center justify-center min-h-screen" style="background: var(--theme-bg)">
     <el-card class="w-96">
       <template #header>
         <h2 class="text-xl font-bold text-center">首次管理员设置</h2>
@@ -14,7 +14,7 @@
         <el-button type="primary" native-type="submit" :loading="loading" class="w-full">创建管理员</el-button>
       </el-form>
       <div v-else class="text-center">
-        <p class="text-green-500 mb-4">管理员创建成功！</p>
+        <p class="mb-4" style="color: var(--theme-success)">管理员创建成功！</p>
         <router-link to="/">
           <el-button type="primary">进入控制台</el-button>
         </router-link>

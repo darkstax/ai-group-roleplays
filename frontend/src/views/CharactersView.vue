@@ -23,7 +23,7 @@
       <el-table-column prop="model" label="模型" width="160">
         <template #default="{ row }">
           <span v-if="row.model">{{ row.model }}</span>
-          <span v-else class="text-gray-400">跟随房间默认</span>
+          <span v-else style="color: var(--theme-text-muted)">跟随房间默认</span>
         </template>
       </el-table-column>
       <el-table-column prop="created_at" label="创建时间" width="200" />

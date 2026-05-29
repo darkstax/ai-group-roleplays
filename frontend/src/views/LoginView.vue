@@ -1,5 +1,5 @@
 <template>
-  <div class="flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 to-slate-700">
+  <div class="flex items-center justify-center min-h-screen" style="background: var(--theme-bg)">
     <el-card class="w-96">
       <template #header>
         <h2 class="text-xl font-bold text-center">AI Group Roleplays</h2>
@@ -13,18 +13,18 @@
         </el-form-item>
         <el-button type="primary" native-type="submit" :loading="loading" class="w-full">登录</el-button>
       </el-form>
-      <div class="my-3 text-center text-gray-500 text-xs">── 或 ──</div>
+      <div class="my-3 text-center text-xs" style="color: var(--theme-text-muted)">── 或 ──</div>
       <el-button class="w-full" :loading="passkeyLoading" @click="handlePasskeyLogin">
         使用 Passkey 登录
       </el-button>
       <div class="text-center mt-4">
-        <router-link to="/register" class="text-blue-400 text-sm">没有账号？注册</router-link>
+        <router-link to="/register" class="text-sm" style="color: var(--theme-accent)">没有账号？注册</router-link>
       </div>
     </el-card>
 
     <!-- Password prompt after passkey auth (needed to derive encryption key) -->
     <el-dialog v-model="showPasswordPrompt" title="输入密码以解锁数据" width="380" :close-on-click-modal="false">
-      <p class="text-sm text-gray-400 mb-3">Passkey 验证成功。请输入密码以解密您的数据：</p>
+      <p class="text-sm mb-3" style="color: var(--theme-text-muted)">Passkey 验证成功。请输入密码以解密您的数据：</p>
       <el-input v-model="unlockPassword" type="password" show-password placeholder="输入密码" @keyup.enter="handleUnlock" />
       <template #footer>
         <el-button type="primary" :loading="unlocking" @click="handleUnlock">解锁</el-button>

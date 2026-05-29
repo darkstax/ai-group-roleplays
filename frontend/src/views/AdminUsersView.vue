@@ -31,7 +31,7 @@
       <el-alert type="warning" :closable="false" class="mb-4">
         <template #title>请立即复制此密钥，关闭后将无法再次查看！</template>
       </el-alert>
-      <div class="flex items-center gap-2 p-3 bg-gray-50 rounded">
+      <div class="flex items-center gap-2 p-3 rounded" style="background: var(--theme-bg)">
         <code class="flex-1 text-sm break-all">{{ recoveryKey }}</code>
         <el-button size="small" @click="copyKey">复制</el-button>
       </div>
@@ -42,7 +42,7 @@
 
     <!-- Elevated auth dialog -->
     <el-dialog v-model="showElevate" title="需要提权认证" width="420" :close-on-click-modal="false">
-      <p class="mb-3 text-sm text-gray-600">
+      <p class="mb-3 text-sm" style="color: var(--theme-text-secondary)">
         你当前使用 <b>{{ loginMethodLabel }}</b> 登录，请选择另一种方式完成二次验证：
       </p>
       <el-radio-group v-model="elevateMethod" class="mb-4">
@@ -54,7 +54,7 @@
         v-model="elevateCode" maxlength="6" placeholder="输入 6 位验证码" @keyup.enter="doElevate" />
       <el-input v-else-if="elevateMethod === 'password'"
         v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
-      <p v-else class="text-sm text-gray-400">点击「验证」后按提示完成 Passkey 认证</p>
+      <p v-else class="text-sm" style="color: var(--theme-text-muted)">点击「验证」后按提示完成 Passkey 认证</p>
       <template #footer>
         <el-button @click="showElevate = false">取消</el-button>
         <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>

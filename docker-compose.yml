@@ -1,0 +1,13 @@
+version: '3.8'
+services:
+  ai-group-chat:
+    build: ./backend
+    container_name: ai-group-chat
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-change-me}
+      - ADMIN_MASTER_KEY=${ADMIN_MASTER_KEY:-change-me}

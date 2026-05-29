@@ -106,11 +106,22 @@
       <template #header>
         <span class="font-bold">Passkey 通行密钥</span>
       </template>
-      <el-alert title="Passkey 登录尚未在 Web 端实现" type="info" :closable="false" show-icon>
-        <template #default>
-          Passkey（通行密钥/WebAuthn）功能需要后端和浏览器端配合，当前版本暂未实现前端流程。后续版本将支持。
-        </template>
-      </el-alert>
+
+      <template v-if="userInfo.passkey_enabled">
+        <el-alert title="Passkey 已启用" type="success" :closable="false" show-icon />
+        <el-button type="primary" class="mt-4" :loading="passkeyLoading" @click="handleRegisterPasskey">
+          添加更多 Passkey
+        </el-button>
+      </template>
+
+      <template v-else>
+        <p class="text-sm text-gray-400 mb-4">
+          使用 Passkey（指纹、面部识别或安全密钥）登录，无需输入密码。
+        </p>
+        <el-button type="primary" :loading="passkeyLoading" @click="handleRegisterPasskey">
+          注册 Passkey
+        </el-button>
+      </template>
     </el-card>
   </div>
 </template>
@@ -119,6 +130,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useCryptoStore } from '../stores/crypto'
+import { registerPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
@@ -273,5 +285,30 @@ function cancelTotpSetup() {
   totpSetup.uri = ''
   totpSetup.secret = ''
   totpSetup.code = ''
+}
+
+// ---------- Passkey ----------
+const passkeyLoading = ref(false)
+
+async function handleRegisterPasskey() {
+  passkeyLoading.value = true
+  try {
+    const options = await request('/auth/passkey/register/options', { method: 'POST' })
+    const credential = await registerPasskey(options)
+    await request('/auth/passkey/register/verify', {
+      method: 'POST',
+      body: JSON.stringify(credential),
+    })
+    userInfo.passkey_enabled = true
+    ElMessage.success('Passkey 注册成功')
+  } catch (e: any) {
+    if (e.name === 'NotAllowedError') {
+      ElMessage.warning('Passkey 注册被取消')
+    } else {
+      ElMessage.error('Passkey 注册失败：' + (e.message || '未知错误'))
+    }
+  } finally {
+    passkeyLoading.value = false
+  }
 }
 </script>

@@ -58,6 +58,11 @@ class PasswordChangeRequest(BaseModel):
     iv: str
 
 
+class PasskeyLoginVerifyRequest(BaseModel):
+    username: str
+    credential: dict
+
+
 # Rooms
 class RoomCreateRequest(BaseModel):
     name: str

@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import init_db, close_db
 from app.config import settings
-from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks
+from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks, passkey
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -39,6 +39,7 @@ app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 app.include_router(setup.router, prefix="/api/setup", tags=["setup"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(passkey.router, prefix="/api/auth", tags=["passkey"])
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(providers.router, prefix="/api/providers", tags=["providers"])
 app.include_router(rooms.router, prefix="/api/rooms", tags=["rooms"])

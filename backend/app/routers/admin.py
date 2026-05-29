@@ -1,2 +1,89 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
+from app.deps import require_admin_elevated
+from app.models import InviteCreateRequest
+from app.database import get_db
+from app.crypto import encrypt_admin_master, decrypt_admin_master, generate_recovery_key
+from app.config import settings
+import secrets
+import aiosqlite
+
 router = APIRouter()
+
+
+@router.post("/invites")
+async def create_invite(req: InviteCreateRequest, admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    code = secrets.token_urlsafe(16)
+    await db.execute(
+        "INSERT INTO invite_codes (code, expires_at) VALUES (?, datetime('now', '+{} days'))".format(req.expires_in_days),
+        (code,),
+    )
+    await db.commit()
+    return {"code": code}
+
+
+@router.get("/invites")
+async def list_invites(admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    rows = await db.execute_fetchall(
+        """SELECT ic.*, u.username as used_by_name
+           FROM invite_codes ic LEFT JOIN users u ON ic.used_by = u.id
+           ORDER BY ic.created_at DESC"""
+    )
+    return [dict(r) for r in rows]
+
+
+@router.get("/users")
+async def list_users(admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    rows = await db.execute_fetchall(
+        "SELECT id, username, role, totp_enabled, passkey_enabled, created_at FROM users ORDER BY created_at ASC"
+    )
+    return [dict(r) for r in rows]
+
+
+@router.post("/users/{user_id}/recovery-key")
+async def generate_user_recovery_key(user_id: int, admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    if not settings.admin_master_key:
+        raise HTTPException(500, "Admin master key not configured")
+
+    users = await db.execute_fetchall("SELECT id FROM users WHERE id = ?", (user_id,))
+    if not users:
+        raise HTTPException(404, "User not found")
+
+    recovery_key = generate_recovery_key()
+    encrypted_key = encrypt_admin_master(recovery_key, settings.admin_master_key)
+
+    await db.execute("UPDATE users SET encrypted_recovery_key = ? WHERE id = ?", (encrypted_key, user_id))
+    await db.commit()
+
+    return {"recovery_key": recovery_key, "note": "Give this key to the user via a secure channel. It will be invalidated after use."}
+
+
+@router.post("/users/{user_id}/reset-with-recovery")
+async def reset_with_recovery(user_id: int, req: dict, db: aiosqlite.Connection = Depends(get_db)):
+    """User provides recovery key + new encrypted blob to reset their password."""
+    recovery_key = req.get("recovery_key")
+    if not recovery_key:
+        raise HTTPException(400, "recovery_key required")
+
+    users = await db.execute_fetchall("SELECT encrypted_recovery_key FROM users WHERE id = ?", (user_id,))
+    if not users or not users[0]["encrypted_recovery_key"]:
+        raise HTTPException(404, "No recovery key set for this user")
+
+    if not settings.admin_master_key:
+        raise HTTPException(500, "Admin master key not configured")
+
+    stored_encrypted = users[0]["encrypted_recovery_key"]
+    try:
+        stored_key = decrypt_admin_master(stored_encrypted, settings.admin_master_key)
+    except Exception:
+        raise HTTPException(500, "Failed to decrypt recovery key")
+
+    if stored_key != recovery_key:
+        raise HTTPException(403, "Invalid recovery key")
+
+    # Reset: update encrypted blob, clear recovery key
+    await db.execute(
+        "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, encrypted_recovery_key = NULL WHERE id = ?",
+        (req.get("new_encrypted_blob", ""), req.get("salt", ""), req.get("iv", ""), user_id),
+    )
+    await db.commit()
+    return {"ok": True, "note": "Password reset. Please set a new password via the frontend."}

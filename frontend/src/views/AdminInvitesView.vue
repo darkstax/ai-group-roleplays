@@ -62,8 +62,13 @@
 
     <!-- Elevated auth dialog -->
     <el-dialog v-model="showElevate" title="需要提权认证" width="400" :close-on-click-modal="false">
-      <p class="mb-4 text-sm text-gray-600">管理员操作需要二次验证，请输入密码以提权：</p>
-      <el-input v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
+      <p class="mb-4 text-sm text-gray-600">
+        你当前使用 <b>{{ loginMethodLabel }}</b> 登录，需要使用 <b>{{ elevateMethodLabel }}</b> 完成二次验证：
+      </p>
+      <el-input v-if="elevateMethod === 'totp'"
+        v-model="elevateCode" maxlength="6" placeholder="输入 6 位验证码" @keyup.enter="doElevate" />
+      <el-input v-else
+        v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
       <template #footer>
         <el-button @click="showElevate = false">取消</el-button>
         <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>
@@ -73,9 +78,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
+import { getAuthMethod } from '../utils/auth'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
@@ -92,8 +98,13 @@ const generatedCode = ref('')
 
 const showElevate = ref(false)
 const elevatePassword = ref('')
+const elevateCode = ref('')
 const elevating = ref(false)
 let pendingAction: (() => Promise<void>) | null = null
+
+const elevateMethod = computed(() => getAuthMethod() === 'password' ? 'totp' : 'password')
+const elevateMethodLabel = computed(() => elevateMethod.value === 'totp' ? 'TOTP 验证码' : '密码')
+const loginMethodLabel = computed(() => getAuthMethod() === 'password' ? '密码' : 'TOTP 验证码')
 
 onMounted(() => fetchData())
 
@@ -116,9 +127,15 @@ async function fetchData() {
 async function doElevate() {
   elevating.value = true
   try {
+    const body: any = { method: elevateMethod.value }
+    if (elevateMethod.value === 'totp') {
+      body.code = elevateCode.value
+    } else {
+      body.password = elevatePassword.value
+    }
     const data = await request('/auth/admin/upgrade', {
       method: 'POST',
-      body: JSON.stringify({ method: 'password', password: elevatePassword.value }),
+      body: JSON.stringify(body),
     })
     const newToken = typeof data.token === 'string' ? data.token : data.token?.token
     if (newToken) {
@@ -127,6 +144,7 @@ async function doElevate() {
     }
     showElevate.value = false
     elevatePassword.value = ''
+    elevateCode.value = ''
     ElMessage.success('提权成功')
     if (pendingAction) {
       await pendingAction()

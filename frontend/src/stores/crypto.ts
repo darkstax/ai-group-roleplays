@@ -1,10 +1,18 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 
 export const useCryptoStore = defineStore('crypto', () => {
   const derivedKey = ref<CryptoKey | null>(null)
+  const isSecureContext = computed(() => !!window.crypto?.subtle)
+
+  function assertCrypto() {
+    if (!window.crypto?.subtle) {
+      throw new Error('Web Crypto API 不可用。请通过 HTTPS 或 localhost 访问本应用。')
+    }
+  }
 
   async function deriveKey(password: string, salt: string): Promise<CryptoKey> {
+    assertCrypto()
     const enc = new TextEncoder()
     const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey'])
     const saltBytes = Uint8Array.from(atob(salt), c => c.charCodeAt(0))
@@ -12,7 +20,7 @@ export const useCryptoStore = defineStore('crypto', () => {
       { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
       keyMaterial,
       { name: 'AES-GCM', length: 256 },
-      false,
+      true,
       ['encrypt', 'decrypt'],
     )
   }
@@ -67,5 +75,5 @@ export const useCryptoStore = defineStore('crypto', () => {
     return encrypt(JSON.stringify(data), derivedKey.value)
   }
 
-  return { derivedKey, deriveKey, decrypt, encrypt, unlock, tryRestore, encryptData }
+  return { derivedKey, deriveKey, decrypt, encrypt, unlock, tryRestore, encryptData, isSecureContext }
 })

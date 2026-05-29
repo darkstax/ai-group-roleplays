@@ -20,7 +20,23 @@ async def init_db():
     db = await get_db()
     schema_path = Path(__file__).parent / "schema.sql"
     await db.executescript(schema_path.read_text(encoding="utf-8"))
+    # Migrate: add missing columns
+    await _migrate_columns(db)
     await db.commit()
+
+
+async def _migrate_columns(db: aiosqlite.Connection):
+    """Add columns that were added after the table was first created."""
+    migrations = [
+        ("characters", "model", "TEXT DEFAULT ''"),
+        ("characters", "temperature", "REAL DEFAULT 0.7"),
+        ("characters", "avatar_url", "TEXT DEFAULT ''"),
+    ]
+    for table, column, col_type in migrations:
+        try:
+            await db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
+        except Exception:
+            pass  # Column already exists
 
 
 async def close_db():

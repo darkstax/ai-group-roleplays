@@ -1,10 +1,24 @@
 import httpx
 import json
-from typing import AsyncIterator
+from typing import AsyncIterator, Optional
 
 
-def build_request_body(model: str, messages: list[dict], stream: bool = True) -> dict:
-    return {"model": model, "messages": messages, "stream": stream}
+def build_request_body(model: str, messages: list[dict], stream: bool = True,
+                       temperature: float = 0.7,
+                       thinking: bool = False, thinking_budget: int = 4096) -> dict:
+    body = {
+        "model": model,
+        "messages": messages,
+        "stream": stream,
+        "temperature": temperature,
+    }
+    if thinking:
+        body["thinking"] = {
+            "type": "enabled",
+            "budget": thinking_budget,
+        }
+        body.pop("temperature", None)  # thinking mode doesn't support custom temperature
+    return body
 
 
 async def call_ai_stream(
@@ -13,11 +27,16 @@ async def call_ai_stream(
     model: str,
     messages: list[dict],
     timeout: float = 30.0,
+    temperature: float = 0.7,
+    thinking: bool = False,
+    thinking_budget: int = 4096,
 ) -> AsyncIterator[str]:
     """Call OpenAI-compatible API with streaming. Yields content deltas."""
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    body = build_request_body(model, messages, stream=True)
+    body = build_request_body(model, messages, stream=True,
+                               temperature=temperature,
+                               thinking=thinking, thinking_budget=thinking_budget)
 
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream("POST", url, headers=headers, json=body) as response:
@@ -50,11 +69,16 @@ async def call_ai_sync(
     model: str,
     messages: list[dict],
     timeout: float = 30.0,
+    temperature: float = 0.7,
+    thinking: bool = False,
+    thinking_budget: int = 4096,
 ) -> str:
     """Call OpenAI-compatible API without streaming. Returns full response."""
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    body = build_request_body(model, messages, stream=False)
+    body = build_request_body(model, messages, stream=False,
+                               temperature=temperature,
+                               thinking=thinking, thinking_budget=thinking_budget)
 
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(url, headers=headers, json=body)

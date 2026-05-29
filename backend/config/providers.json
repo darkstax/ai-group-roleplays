@@ -35,6 +35,19 @@
         {"id": "qwen-turbo", "name": "通义千问 Turbo"},
         {"id": "qwen-max", "name": "通义千问 Max"}
       ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode GO",
+      "base_url": "https://opencode.ai/zen/go/v1",
+      "models": [
+        {"id": "deepseek-v4-pro", "name": "DeepSeek V4 Pro"},
+        {"id": "deepseek-v4-flash", "name": "DeepSeek V4 Flash"},
+        {"id": "kimi-k2.6", "name": "Kimi K2.6"},
+        {"id": "qwen3.7-max", "name": "通义千问 3.7 Max"},
+        {"id": "mimo-v2.5-pro", "name": "MIMO V2.5 Pro"},
+        {"id": "glm-5.1", "name": "GLM 5.1"}
+      ]
     }
   ]
 }

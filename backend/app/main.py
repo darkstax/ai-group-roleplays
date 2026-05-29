@@ -1,3 +1,5 @@
+import logging
+import os
 import secrets as _secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,15 +8,17 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import init_db, close_db
 from app.config import settings
-from app.routers import auth, users, providers, rooms, relay, admin, setup
+from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks
+
+logger = logging.getLogger("uvicorn.error")
 
 # Auto-generate first admin token if not set
 if not settings.first_admin_token:
     settings.first_admin_token = _secrets.token_urlsafe(32)
-    print(f"\n{'='*60}")
-    print(f"  First admin setup token: {settings.first_admin_token}")
-    print(f"  Setup URL: http://<your-ip>:8000/setup?token={settings.first_admin_token}")
-    print(f"{'='*60}\n")
+    logger.info("=" * 60)
+    logger.info("  First admin setup token: %s", settings.first_admin_token)
+    logger.info("  Setup URL: http://<your-ip>:8000/setup?token=%s", settings.first_admin_token)
+    logger.info("=" * 60)
 
 
 @asynccontextmanager
@@ -33,9 +37,12 @@ app.include_router(providers.router, prefix="/api/providers", tags=["providers"]
 app.include_router(rooms.router, prefix="/api/rooms", tags=["rooms"])
 app.include_router(relay.router, prefix="/api/rooms", tags=["relay"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
+app.include_router(characters.router, prefix="/api/characters", tags=["characters"])
+app.include_router(worldbooks.router, prefix="/api/worldbooks", tags=["worldbooks"])
 
 # Serve Vue SPA static files
-frontend_dist = Path(__file__).parent.parent / "frontend" / "dist"
+_frontend_override = os.environ.get("FRONTEND_DIST")
+frontend_dist = Path(_frontend_override) if _frontend_override else Path(__file__).parent.parent / "frontend" / "dist"
 if frontend_dist.exists():
     app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="assets")
 

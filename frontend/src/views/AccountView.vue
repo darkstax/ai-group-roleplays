@@ -1,1 +1,263 @@
-<template><div>AccountView TODO</div></template>
+<template>
+  <div class="p-6 max-w-2xl mx-auto space-y-6">
+    <!-- User Info Card -->
+    <el-card>
+      <template #header>
+        <span class="font-bold">账户信息</span>
+      </template>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="用户名">{{ userInfo.username }}</el-descriptions-item>
+        <el-descriptions-item label="角色">
+          <el-tag :type="userInfo.role === 'admin' ? 'danger' : 'info'" size="small">
+            {{ userInfo.role === 'admin' ? '管理员' : '用户' }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="TOTP 两步验证">
+          <el-tag v-if="userInfo.totp_enabled" type="success" size="small">已启用</el-tag>
+          <el-tag v-else type="warning" size="small">未启用</el-tag>
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-card>
+
+    <!-- Change Password -->
+    <el-card>
+      <template #header>
+        <span class="font-bold">修改密码</span>
+      </template>
+      <el-form
+        ref="pwFormRef"
+        :model="pwForm"
+        :rules="pwRules"
+        label-width="100px"
+        @submit.prevent="handleChangePassword"
+      >
+        <el-form-item label="当前密码" prop="oldPassword">
+          <el-input v-model="pwForm.oldPassword" type="password" show-password placeholder="输入当前密码" />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input v-model="pwForm.newPassword" type="password" show-password placeholder="输入新密码" />
+        </el-form-item>
+        <el-form-item label="确认新密码" prop="confirmPassword">
+          <el-input v-model="pwForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="pwLoading" @click="handleChangePassword">
+            修改密码
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- TOTP Section -->
+    <el-card>
+      <template #header>
+        <span class="font-bold">TOTP 两步验证</span>
+      </template>
+
+      <!-- Already enabled -->
+      <template v-if="userInfo.totp_enabled">
+        <el-alert title="TOTP 已启用" type="success" :closable="false" show-icon />
+      </template>
+
+      <!-- Not enabled - setup flow -->
+      <template v-else>
+        <div v-if="!totpSetup.uri">
+          <p class="text-sm text-gray-400 mb-4">
+            启用 TOTP 两步验证后，登录时需要输入动态验证码，提升账户安全性。
+          </p>
+          <el-button type="primary" :loading="totpSetup.loading" @click="handleFetchTotpUri">
+            设置 TOTP
+          </el-button>
+        </div>
+
+        <div v-else class="space-y-4">
+          <el-alert
+            title="请使用身份验证器应用扫描以下信息"
+            type="info"
+            :closable="false"
+            show-icon
+          />
+          <div class="bg-gray-800 rounded p-4 break-all">
+            <p class="text-xs text-gray-400 mb-1">TOTP URI（复制到验证器应用）：</p>
+            <p class="text-sm text-gray-200 font-mono select-all">{{ totpSetup.uri }}</p>
+          </div>
+          <el-form @submit.prevent="handleVerifyTotp">
+            <el-form-item label="验证码">
+              <el-input
+                v-model="totpSetup.code"
+                maxlength="6"
+                placeholder="输入 6 位验证码"
+                class="w-48"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="success" :loading="totpSetup.verifying" @click="handleVerifyTotp">
+                验证并启用
+              </el-button>
+              <el-button @click="cancelTotpSetup">取消</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </template>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onMounted } from 'vue'
+import { useApi } from '../composables/useApi'
+import { useCryptoStore } from '../stores/crypto'
+import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+
+const { request } = useApi()
+const crypto = useCryptoStore()
+
+// ---------- User Info ----------
+const userInfo = reactive({
+  id: 0,
+  username: '',
+  role: '',
+  totp_enabled: false,
+  passkey_enabled: false,
+})
+
+onMounted(async () => {
+  try {
+    const data = await request('/users/me')
+    Object.assign(userInfo, data)
+  } catch (e: any) {
+    ElMessage.error('获取用户信息失败：' + e.message)
+  }
+})
+
+// ---------- Change Password ----------
+const pwFormRef = ref<FormInstance>()
+const pwLoading = ref(false)
+const pwForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+
+const pwRules: FormRules = {
+  oldPassword: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, message: '密码至少 6 个字符', trigger: 'blur' },
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认新密码', trigger: 'blur' },
+    {
+      validator: (_rule: any, value: string, callback: (err?: Error) => void) => {
+        if (value !== pwForm.newPassword) {
+          callback(new Error('两次输入的密码不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur',
+    },
+  ],
+}
+
+async function handleChangePassword() {
+  if (!pwFormRef.value) return
+  await pwFormRef.value.validate()
+  pwLoading.value = true
+  try {
+    // Restore existing blob
+    const blob = await crypto.tryRestore()
+    if (!blob) {
+      ElMessage.error('无法恢复加密数据，请重新登录')
+      return
+    }
+
+    // Generate new salt and derive key from new password
+    const newSaltArray = window.crypto.getRandomValues(new Uint8Array(16))
+    const newSalt = btoa(String.fromCharCode(...newSaltArray))
+    const newKey = await crypto.deriveKey(pwForm.newPassword, newSalt)
+
+    // Re-encrypt blob with new key
+    const { encrypted, iv } = await crypto.encrypt(JSON.stringify(blob), newKey)
+
+    await request('/users/me/change-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        old_password: pwForm.oldPassword,
+        new_encrypted_blob: encrypted,
+        salt: newSalt,
+        iv,
+      }),
+    })
+
+    // Update local storage so session stays valid
+    localStorage.setItem('encrypted_blob', encrypted)
+    localStorage.setItem('salt', newSalt)
+    localStorage.setItem('iv', iv)
+    const rawKey = await window.crypto.subtle.exportKey('raw', newKey)
+    sessionStorage.setItem('derived_key', btoa(String.fromCharCode(...new Uint8Array(rawKey))))
+    crypto.derivedKey = newKey
+
+    ElMessage.success('密码修改成功')
+    pwForm.oldPassword = ''
+    pwForm.newPassword = ''
+    pwForm.confirmPassword = ''
+  } catch (e: any) {
+    ElMessage.error(e.message)
+  } finally {
+    pwLoading.value = false
+  }
+}
+
+// ---------- TOTP ----------
+const totpSetup = reactive({
+  loading: false,
+  uri: '',
+  secret: '',
+  code: '',
+  verifying: false,
+})
+
+async function handleFetchTotpUri() {
+  totpSetup.loading = true
+  try {
+    const data = await request('/auth/totp/uri')
+    totpSetup.secret = data.secret
+    totpSetup.uri = data.uri
+  } catch (e: any) {
+    ElMessage.error('获取 TOTP 信息失败：' + e.message)
+  } finally {
+    totpSetup.loading = false
+  }
+}
+
+async function handleVerifyTotp() {
+  if (totpSetup.code.length !== 6) {
+    ElMessage.warning('请输入 6 位验证码')
+    return
+  }
+  totpSetup.verifying = true
+  try {
+    await request('/auth/totp/setup', {
+      method: 'POST',
+      body: JSON.stringify({ secret: totpSetup.secret, code: totpSetup.code }),
+    })
+    userInfo.totp_enabled = true
+    ElMessage.success('TOTP 已启用')
+    totpSetup.uri = ''
+    totpSetup.secret = ''
+    totpSetup.code = ''
+  } catch (e: any) {
+    ElMessage.error('验证失败：' + e.message)
+  } finally {
+    totpSetup.verifying = false
+  }
+}
+
+function cancelTotpSetup() {
+  totpSetup.uri = ''
+  totpSetup.secret = ''
+  totpSetup.code = ''
+}
+</script>

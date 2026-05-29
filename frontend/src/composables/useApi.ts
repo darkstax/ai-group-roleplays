@@ -15,7 +15,7 @@ export function useApi() {
     if (resp.status === 401) {
       auth.logout()
       window.location.href = '/login'
-      throw new Error('Unauthorized')
+      throw new Error('登录已过期，请重新登录')
     }
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ detail: resp.statusText }))

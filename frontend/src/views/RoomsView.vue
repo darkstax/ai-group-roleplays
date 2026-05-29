@@ -47,6 +47,13 @@ onMounted(async () => {
 })
 
 async function createRoom() {
+  if (!crypto.derivedKey) {
+    await crypto.tryRestore()
+  }
+  if (!crypto.derivedKey) {
+    ElMessage.error('加密密钥未就绪，请重新登录')
+    return
+  }
   const defaultConfig = {
     system_prompt: '你是一个角色扮演AI，用第一人称说话，禁止OOC。',
     characters: [],

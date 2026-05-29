@@ -1,13 +1,24 @@
 import json
+import re
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from typing import Optional
+from app.services.relay_engine import execute_relay
+from app.services.worldbook_matcher import get_constant_entries, match_entries
 from app.deps import get_current_user
 from app.database import get_db
-from app.services.relay_engine import execute_relay
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 import aiosqlite
 
 router = APIRouter()
+
+
+def parse_mention(text: str, character_names: list[str]) -> Optional[str]:
+    """Check if user message @mentions a specific character. Returns name or None."""
+    for name in character_names:
+        if re.search(rf"@{re.escape(name)}", text):
+            return name
+    return None
 
 
 @router.post("/{room_id}/relay")
@@ -17,23 +28,19 @@ async def relay(
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    # Verify room ownership
     rooms = await db.execute_fetchall("SELECT * FROM rooms WHERE id = ? AND user_id = ?", (room_id, user["id"]))
     if not rooms:
         raise HTTPException(404, "Room not found")
 
-    # Get API key from header
     api_key = request.headers.get("X-Api-Key")
     if not api_key:
         raise HTTPException(400, "X-Api-Key header required")
 
-    # Parse body: decrypted config + history
     body = await request.json()
     room_config = body.get("config")
     if not room_config:
         raise HTTPException(400, "Decrypted config required in body")
 
-    # Get provider base URL
     provider_id = body.get("provider_id", "deepseek")
     custom_base_url = body.get("base_url")
 
@@ -50,9 +57,63 @@ async def relay(
 
     history = body.get("history", [])
 
+    # Load character cards with model/temperature
+    character_cards = {}
+    character_ids = room_config.get("character_ids", [])
+    if not character_ids and room_config.get("character_id"):
+        character_ids = [room_config["character_id"]]
+
+    for cid in character_ids:
+        chars = await db.execute_fetchall(
+            "SELECT id, name, card_text, model, temperature, avatar_url FROM characters WHERE id = ? AND user_id = ?",
+            (cid, user["id"])
+        )
+        if chars:
+            c = chars[0]
+            character_cards[str(c["id"])] = {
+                "id": str(c["id"]),
+                "name": c["name"],
+                "card_text": c["card_text"],
+                "model": c["model"] or "",
+                "temperature": c["temperature"] or 0.7,
+                "avatar_url": c["avatar_url"] or "",
+            }
+
+    # Load world book entries
+    world_book_entries = []
+    for wb_id in room_config.get("world_book_ids", []):
+        wbs = await db.execute_fetchall("SELECT entries_json FROM world_books WHERE id = ? AND user_id = ?", (wb_id, user["id"]))
+        if wbs:
+            entries = json.loads(wbs[0]["entries_json"])
+            world_book_entries.extend(entries)
+
+    user_text = " ".join(m.get("content", "") for m in history if m.get("role") == "user")
+    matched_wb = match_entries(world_book_entries, user_text, top_k=4)
+    constant_wb = get_constant_entries(world_book_entries)
+
+    enhanced_config = {**room_config}
+    enhanced_config["character_cards"] = character_cards
+    enhanced_config["matched_worldbook"] = [
+        {"title": e.get("title", ""), "content": e.get("content", "")}
+        for e in constant_wb + matched_wb
+    ]
+
+    # @mention: override relay_order to only the mentioned character
+    all_names = [c["name"] for c in character_cards.values()]
+    last_user_msg = next((m["content"] for m in reversed(history) if m.get("role") == "user"), "")
+    mentioned = parse_mention(last_user_msg, all_names)
+    if mentioned:
+        for cid, cdata in character_cards.items():
+            if cdata["name"] == mentioned:
+                enhanced_config["relay_order"] = [cid]
+                break
+
+    # Thinking mode config from room
+    enhanced_config["thinking"] = room_config.get("thinking", False)
+    enhanced_config["thinking_budget"] = room_config.get("thinking_budget", 4096)
+
     async def event_stream():
         queue = asyncio.Queue()
-        current_event = ""
 
         async def on_token(data):
             await queue.put(("token", data))
@@ -65,7 +126,7 @@ async def relay(
 
         async def run_relay():
             new_msgs = await execute_relay(
-                room_config, history, api_key, base_url, on_token, on_turn_done, on_error,
+                enhanced_config, history, api_key, base_url, on_token, on_turn_done, on_error,
             )
             await queue.put(("round_done", {"new_messages_count": len(new_msgs)}))
 
@@ -78,3 +139,29 @@ async def relay(
                 break
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.delete("/{room_id}/messages/{message_id}")
+async def delete_message_from(room_id: int, message_id: int, user: dict = Depends(get_current_user), db: aiosqlite.Connection = Depends(get_db)):
+    """Delete a message and all messages after it in the same room."""
+    rooms = await db.execute_fetchall("SELECT id FROM rooms WHERE id = ? AND user_id = ?", (room_id, user["id"]))
+    if not rooms:
+        raise HTTPException(404, "Room not found")
+
+    # Find the target message's created_at timestamp
+    msgs = await db.execute_fetchall(
+        "SELECT created_at FROM messages WHERE id = ? AND room_id = ?",
+        (message_id, room_id)
+    )
+    if not msgs:
+        raise HTTPException(404, "Message not found")
+
+    target_time = msgs[0]["created_at"]
+
+    # Delete this message and all later ones
+    await db.execute(
+        "DELETE FROM messages WHERE room_id = ? AND created_at >= ?",
+        (room_id, target_time)
+    )
+    await db.commit()
+    return {"ok": True}

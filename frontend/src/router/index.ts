@@ -29,8 +29,17 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
-  if (to.meta.requiresAuth && !auth.token) {
-    return { name: 'login' }
+  if (to.meta.requiresAuth) {
+    if (!auth.token) {
+      return { name: 'login' }
+    }
+    // Check crypto key integrity — kick to login if missing
+    const derivedKey = sessionStorage.getItem('derived_key')
+    const encryptedBlob = localStorage.getItem('encrypted_blob')
+    if (!derivedKey || !encryptedBlob) {
+      auth.logout()
+      return { name: 'login' }
+    }
   }
 })
 

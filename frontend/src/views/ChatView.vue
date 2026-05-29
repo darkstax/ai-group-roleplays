@@ -16,51 +16,22 @@
     </div>
 
     <!-- Chat area -->
-    <div ref="chatArea" class="flex-1 overflow-y-auto p-4 bg-gray-100 rounded-lg mb-4">
-      <template v-for="msg in messages" :key="msg.id || msg._key">
-        <!-- User message -->
-        <div v-if="msg.role === 'user'" class="flex justify-end mb-3 group">
-          <div class="max-w-2xl text-right">
-            <div class="text-xs text-gray-500 mb-1 flex justify-end items-center gap-2">
-              <span class="hidden group-hover:inline-flex gap-1">
-                <el-button size="small" :icon="Edit" circle @click="editUserMessage(msg)" :disabled="relaying" />
-                <el-button size="small" :icon="Refresh" circle @click="refreshFromMessage(msg)" :disabled="relaying" />
-                <el-button size="small" :icon="Delete" circle type="danger" @click="deleteFromMessage(msg)" :disabled="relaying" />
-              </span>
-              <span>{{ msg.speaker }}</span>
-            </div>
-            <div class="inline-block px-4 py-2 rounded-lg whitespace-pre-wrap text-sm bg-blue-500 text-white">
-              {{ msg.content }}
-            </div>
-          </div>
-          <div class="flex-shrink-0 ml-2">
-            <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-sm font-bold text-white">U</div>
-          </div>
-        </div>
-
-        <!-- AI message -->
-        <div v-else class="flex justify-start mb-3 group">
-          <div class="flex-shrink-0 mr-2">
-            <img v-if="getAvatar(msg.speaker)" :src="getAvatar(msg.speaker)" class="w-8 h-8 rounded-full object-cover" />
-            <div v-else class="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center text-sm font-bold text-white">
-              {{ msg.speaker?.charAt(0) || '?' }}
-            </div>
-          </div>
-          <div class="max-w-2xl">
-            <div class="text-xs text-gray-500 mb-1 flex items-center gap-2">
-              <span>{{ msg.speaker }}</span>
-              <span class="hidden group-hover:inline-flex gap-1">
-                <el-button size="small" :icon="Edit" circle @click="editAiMessage(msg)" :disabled="relaying || msg._streaming" />
-                <el-button size="small" :icon="Refresh" circle @click="refreshFromMessage(msg)" :disabled="relaying || msg._streaming" />
-                <el-button size="small" :icon="Delete" circle type="danger" @click="deleteFromMessage(msg)" :disabled="relaying || msg._streaming" />
-              </span>
-            </div>
-            <div class="inline-block px-4 py-2 rounded-lg whitespace-pre-wrap text-sm bg-white border">
-              {{ msg.content }}<span v-if="msg._streaming" class="animate-pulse">▌</span>
-            </div>
-          </div>
-        </div>
-      </template>
+    <div ref="chatArea" class="chat-area">
+      <ChatBubble
+        v-for="msg in messages"
+        :key="msg.id || msg._key"
+        :speaker="msg.speaker"
+        :content="msg.content"
+        :role="msg.role"
+        :avatar-url="getAvatar(msg.speaker)"
+        :streaming="msg._streaming"
+        :show-actions="true"
+        :border-color="getCharacterBorderColor(msg.speaker)"
+        :name-color="getCharacterNameColor(msg.speaker)"
+        @edit="msg.role === 'user' ? editUserMessage(msg) : editAiMessage(msg)"
+        @refresh="refreshFromMessage(msg)"
+        @delete="deleteFromMessage(msg)"
+      />
       <div v-if="relayStatus" class="text-sm text-gray-500 text-center mt-2 py-2">{{ relayStatus }}</div>
     </div>
 
@@ -88,7 +59,7 @@ import { useApi } from '../composables/useApi'
 import { useCryptoStore } from '../stores/crypto'
 import { useAuthStore } from '../stores/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Refresh, Delete } from '@element-plus/icons-vue'
+import ChatBubble from '../components/ChatBubble.vue'
 
 const route = useRoute()
 const { request } = useApi()
@@ -105,6 +76,19 @@ const chatArea = ref<HTMLElement>()
 const thinkingMode = ref(false)
 const thinkingLevel = ref(4096)
 const defaultModel = ref('deepseek-chat')
+
+const CHARACTER_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#06b6d4', '#8b5cf6', '#ef4444', '#14b8a6']
+
+function getCharacterBorderColor(speaker: string): string {
+  if (speaker === '用户') return '#3b82f6'
+  const chars = Object.values(characterCardsMap) as any[]
+  const idx = chars.findIndex((c: any) => c.name === speaker)
+  return idx >= 0 ? CHARACTER_COLORS[idx % CHARACTER_COLORS.length] : '#6366f1'
+}
+
+function getCharacterNameColor(speaker: string): string {
+  return getCharacterBorderColor(speaker)
+}
 
 // Edit state
 const editDialogVisible = ref(false)
@@ -425,3 +409,15 @@ onUnmounted(() => {
   abortController?.abort()
 })
 </script>
+
+<style scoped>
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--theme-chat-bg);
+  border-radius: 6px;
+  border: 1px solid var(--theme-border);
+  margin-bottom: 16px;
+}
+</style>

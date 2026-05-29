@@ -74,6 +74,7 @@ class MessageCreateRequest(BaseModel):
     content: str
     iv: str
     speaker: str = "用户"
+    role: str = "user"
 
 
 class RoomResponse(BaseModel):

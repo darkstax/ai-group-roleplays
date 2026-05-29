@@ -379,7 +379,7 @@ async function triggerRelay() {
                   const { encrypted, iv } = await crypto.encryptData(m.content)
                   const saved = await request(`/rooms/${roomId}/messages`, {
                     method: 'POST',
-                    body: JSON.stringify({ content: encrypted, iv, speaker: m.speaker }),
+                    body: JSON.stringify({ content: encrypted, iv, speaker: m.speaker, role: 'assistant' }),
                   })
                   m.id = saved.id
                 } catch {}

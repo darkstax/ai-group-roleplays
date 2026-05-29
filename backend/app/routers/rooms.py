@@ -78,8 +78,8 @@ async def create_message(room_id: int, req: MessageCreateRequest, user: dict = D
     if not rows:
         raise HTTPException(404, "Room not found")
     cursor = await db.execute(
-        "INSERT INTO messages (room_id, role, speaker, content, iv) VALUES (?, 'user', ?, ?, ?)",
-        (room_id, req.speaker, req.content, req.iv),
+        "INSERT INTO messages (room_id, role, speaker, content, iv) VALUES (?, ?, ?, ?, ?)",
+        (room_id, req.role, req.speaker, req.content, req.iv),
     )
     await db.commit()
     return {"id": cursor.lastrowid}

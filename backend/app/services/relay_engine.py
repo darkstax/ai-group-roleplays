@@ -74,16 +74,17 @@ def build_character_messages(
 
     own_history = []
     for msg in history:
-        if msg["role"] == "assistant" and msg["speaker"] == char_name:
-            own_history.append({"role": "assistant", "content": msg["content"]})
+        if msg.get("role") == "assistant" and msg.get("speaker") == char_name:
+            own_history.append({"role": "assistant", "content": msg.get("content", "")})
     if len(own_history) > max_history:
         own_history = own_history[-max_history:]
     messages.extend(own_history)
 
     for msg in history:
-        if msg["speaker"] == char_name:
+        if msg.get("speaker") == char_name:
             continue
-        messages.append({"role": "user", "content": f"【{msg['speaker']}】：{msg['content']}"})
+        speaker = msg.get("speaker", "未知")
+        messages.append({"role": "user", "content": f"【{speaker}】：{msg.get('content', '')}"})
 
     return messages
 
@@ -141,7 +142,7 @@ async def execute_relay(
             await on_turn_done({"speaker": display_name})
 
         except Exception as e:
-            await on_error({"speaker": display_name, "error": str(e)})
+            await on_error({"speaker": display_name, "error": f"{type(e).__name__}: {e}"})
             break
 
     return new_messages

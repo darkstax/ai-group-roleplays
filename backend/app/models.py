@@ -52,6 +52,7 @@ class BlobUpdateRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     old_password: str
+    new_password: str
     new_encrypted_blob: str
     salt: str
     iv: str

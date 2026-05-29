@@ -105,7 +105,13 @@ async def admin_upgrade(req: AdminUpgradeRequest, user: dict = Depends(get_curre
     if user["role"] != "admin":
         raise HTTPException(403, "Not an admin")
     if user.get("auth_level") == "elevated":
-        return {"token": user, "already_elevated": True}
+        token = create_jwt({
+            "sub": str(user["id"]),
+            "role": user["role"],
+            "auth_level": "elevated",
+            "auth_method": user.get("auth_method") or "password",
+        })
+        return {"token": token, "already_elevated": True}
 
     current_method = user.get("auth_method")
     if req.method == current_method:
@@ -130,6 +136,7 @@ async def admin_upgrade(req: AdminUpgradeRequest, user: dict = Depends(get_curre
         "sub": str(user["id"]),
         "role": "admin",
         "auth_level": "elevated",
+        "auth_method": req.method,
         "auth_methods": methods,
     })
     return {"token": token}

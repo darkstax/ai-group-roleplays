@@ -20,8 +20,8 @@ const router = createRouter({
         { path: 'library/worldbooks', name: 'worldbooks', component: () => import('../views/WorldBooksView.vue') },
         { path: 'providers', name: 'providers', component: () => import('../views/ProvidersView.vue') },
         { path: 'settings/account', name: 'account', component: () => import('../views/AccountView.vue') },
-        { path: 'admin/invites', name: 'admin-invites', component: () => import('../views/AdminInvitesView.vue') },
-        { path: 'admin/users', name: 'admin-users', component: () => import('../views/AdminUsersView.vue') },
+        { path: 'admin/invites', name: 'admin-invites', component: () => import('../views/AdminInvitesView.vue'), meta: { requiresAdmin: true } },
+        { path: 'admin/users', name: 'admin-users', component: () => import('../views/AdminUsersView.vue'), meta: { requiresAdmin: true } },
       ],
     },
   ],
@@ -39,6 +39,10 @@ router.beforeEach((to) => {
     if (!derivedKey || !encryptedBlob) {
       auth.logout()
       return { name: 'login' }
+    }
+    // Admin route guard
+    if (to.meta.requiresAdmin && !auth.isAdmin) {
+      return { name: 'dashboard' }
     }
   }
 })

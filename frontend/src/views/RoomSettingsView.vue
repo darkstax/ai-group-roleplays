@@ -298,11 +298,13 @@ const thinkingOptions = computed(() => {
 const expandedCharIds = ref<Set<number>>(new Set())
 
 function toggleExpand(charId: number) {
-  if (expandedCharIds.value.has(charId)) {
-    expandedCharIds.value.delete(charId)
+  const next = new Set(expandedCharIds.value)
+  if (next.has(charId)) {
+    next.delete(charId)
   } else {
-    expandedCharIds.value.add(charId)
+    next.add(charId)
   }
+  expandedCharIds.value = next
 }
 
 /**

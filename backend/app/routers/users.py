@@ -45,8 +45,8 @@ async def change_password(req: PasswordChangeRequest, user: dict = Depends(get_c
         raise HTTPException(401, "Invalid current password")
 
     await db.execute(
-        "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (req.new_encrypted_blob, req.salt, req.iv, user["id"]),
+        "UPDATE users SET password_hash = ?, encrypted_blob = ?, salt = ?, iv = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (hash_password(req.new_password), req.new_encrypted_blob, req.salt, req.iv, user["id"]),
     )
     await db.commit()
     return {"ok": True}

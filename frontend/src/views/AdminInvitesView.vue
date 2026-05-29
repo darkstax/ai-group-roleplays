@@ -140,6 +140,7 @@ async function doElevate() {
     const newToken = typeof data.token === 'string' ? data.token : data.token?.token
     if (newToken) {
       auth.token = newToken
+      auth.role = 'admin'
       sessionStorage.setItem('jwt', newToken)
     }
     showElevate.value = false

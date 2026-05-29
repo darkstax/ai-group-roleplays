@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from app.deps import require_admin_elevated
-from app.models import InviteCreateRequest
+from app.models import InviteCreateRequest, RecoveryResetRequest
 from app.database import get_db
 from app.crypto import encrypt_admin_master, decrypt_admin_master, generate_recovery_key
 from app.config import settings
@@ -13,9 +13,10 @@ router = APIRouter()
 @router.post("/invites")
 async def create_invite(req: InviteCreateRequest, admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
     code = secrets.token_urlsafe(16)
+    days = int(req.expires_in_days)
     await db.execute(
-        "INSERT INTO invite_codes (code, expires_at) VALUES (?, datetime('now', '+{} days'))".format(req.expires_in_days),
-        (code,),
+        "INSERT INTO invite_codes (code, expires_at) VALUES (?, datetime('now', ? || ' days'))",
+        (code, str(days)),
     )
     await db.commit()
     return {"code": code}
@@ -58,10 +59,9 @@ async def generate_user_recovery_key(user_id: int, admin: dict = Depends(require
 
 
 @router.post("/users/{user_id}/reset-with-recovery")
-async def reset_with_recovery(user_id: int, req: dict, db: aiosqlite.Connection = Depends(get_db)):
+async def reset_with_recovery(user_id: int, req: RecoveryResetRequest, db: aiosqlite.Connection = Depends(get_db)):
     """User provides recovery key + new encrypted blob to reset their password."""
-    recovery_key = req.get("recovery_key")
-    if not recovery_key:
+    if not req.recovery_key:
         raise HTTPException(400, "recovery_key required")
 
     users = await db.execute_fetchall("SELECT encrypted_recovery_key FROM users WHERE id = ?", (user_id,))
@@ -77,13 +77,13 @@ async def reset_with_recovery(user_id: int, req: dict, db: aiosqlite.Connection 
     except Exception:
         raise HTTPException(500, "Failed to decrypt recovery key")
 
-    if stored_key != recovery_key:
+    if stored_key != req.recovery_key:
         raise HTTPException(403, "Invalid recovery key")
 
     # Reset: update encrypted blob, clear recovery key
     await db.execute(
         "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, encrypted_recovery_key = NULL WHERE id = ?",
-        (req.get("new_encrypted_blob", ""), req.get("salt", ""), req.get("iv", ""), user_id),
+        (req.new_encrypted_blob, req.salt, req.iv, user_id),
     )
     await db.commit()
     return {"ok": True, "note": "Password reset. Please set a new password via the frontend."}

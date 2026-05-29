@@ -20,6 +20,13 @@ if not settings.first_admin_token:
     logger.info("  Setup URL: http://<your-ip>:8000/setup?token=%s", settings.first_admin_token)
     logger.info("=" * 60)
 
+# Warn about default JWT secret
+if settings.secret_key == "change-me-in-production":
+    logger.warning("=" * 60)
+    logger.warning("  WARNING: JWT secret_key is the default value!")
+    logger.warning("  Set SECRET_KEY env var before deploying to production.")
+    logger.warning("=" * 60)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -48,7 +55,9 @@ if frontend_dist.exists():
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        file_path = frontend_dist / full_path
+        file_path = (frontend_dist / full_path).resolve()
+        if not file_path.is_relative_to(frontend_dist.resolve()):
+            return FileResponse(frontend_dist / "index.html")
         if file_path.is_file():
             return FileResponse(file_path)
         return FileResponse(frontend_dist / "index.html")

@@ -22,7 +22,7 @@ def match_entries(entries: list, user_input: str, top_k: int = 0) -> list:
         score = 0
         matched = []
         for key in keys:
-            if not isinstance(key, str):
+            if not isinstance(key, str) or not key:
                 continue
             if key.lower() in msg_lower:
                 score += 1

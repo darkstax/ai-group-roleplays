@@ -82,7 +82,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
 import { useCryptoStore } from '../stores/crypto'
@@ -114,6 +114,7 @@ const editTarget = ref<any>(null)
 let roomConfig: any = null
 let characterCardsMap: Record<string, any> = {}
 let msgKeyCounter = 0
+let abortController: AbortController | null = null
 
 const isDeepseekV4 = computed(() => defaultModel.value.includes('deepseek-v4'))
 
@@ -299,30 +300,31 @@ async function triggerRelay() {
   relaying.value = true
   relayStatus.value = '接力中...'
 
-  const providerId = 'deepseek'
-  const blobData = await crypto.tryRestore()
-  const apiKey = blobData?.api_keys?.[providerId] || ''
-
-  if (!apiKey) {
-    relayStatus.value = ''
-    relaying.value = false
-    ElMessage.warning('未配置 API Key，请先到「提供商」页面配置')
-    return
-  }
-
-  const customProvider = blobData?.custom_providers?.find((p: any) => p.id === providerId)
-  const baseUrl = customProvider?.base_url || undefined
-
-  const configWithThinking = {
-    ...roomConfig,
-    thinking: thinkingMode.value,
-    thinking_budget: getThinkingBudget(),
-    character_cards: characterCardsMap,
-  }
-
-  const history = messages.value.map((m: any) => ({ role: m.role, speaker: m.speaker, content: m.content }))
+  abortController = new AbortController()
 
   try {
+    const providerId = 'deepseek'
+    const blobData = await crypto.tryRestore()
+    const apiKey = blobData?.api_keys?.[providerId] || ''
+
+    if (!apiKey) {
+      relayStatus.value = ''
+      ElMessage.warning('未配置 API Key，请先到「提供商」页面配置')
+      return
+    }
+
+    const customProvider = blobData?.custom_providers?.find((p: any) => p.id === providerId)
+    const baseUrl = customProvider?.base_url || undefined
+
+    const configWithThinking = {
+      ...roomConfig,
+      thinking: thinkingMode.value,
+      thinking_budget: getThinkingBudget(),
+      character_cards: characterCardsMap,
+    }
+
+    const history = messages.value.map((m: any) => ({ role: m.role, speaker: m.speaker, content: m.content }))
+
     const resp = await fetch(`/api/rooms/${roomId}/relay`, {
       method: 'POST',
       headers: {
@@ -331,12 +333,12 @@ async function triggerRelay() {
         'X-Api-Key': apiKey,
       },
       body: JSON.stringify({ config: configWithThinking, history, provider_id: providerId, base_url: baseUrl }),
+      signal: abortController.signal,
     })
 
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
       relayStatus.value = `错误: ${err.detail || resp.statusText}`
-      relaying.value = false
       return
     }
 
@@ -344,6 +346,35 @@ async function triggerRelay() {
     const decoder = new TextDecoder()
     let buffer = ''
     let currentEvent = ''
+
+    function processLine(line: string) {
+      if (line.startsWith('event: ')) {
+        currentEvent = line.slice(7).trim()
+      } else if (line.startsWith('data: ')) {
+        try {
+          const data = JSON.parse(line.slice(6))
+          if (currentEvent === 'token') {
+            const last = messages.value[messages.value.length - 1]
+            if (last?.speaker === data.speaker && last?.role === 'assistant' && last?._streaming) {
+              last.content += data.delta
+            } else {
+              messages.value.push({ role: 'assistant', speaker: data.speaker, content: data.delta, _key: ++msgKeyCounter, _streaming: true })
+            }
+            scrollToBottom()
+          } else if (currentEvent === 'turn_done') {
+            const last = messages.value.find((m: any) => m.speaker === data.speaker && m._streaming)
+            if (last) last._streaming = false
+            relayStatus.value = `${data.speaker} 完成`
+          } else if (currentEvent === 'round_done') {
+            relayStatus.value = '保存中...'
+          } else if (currentEvent === 'error') {
+            relayStatus.value = `${data.speaker} 出错: ${data.error}`
+          }
+        } catch {}
+        // Reset event type after processing data
+        currentEvent = ''
+      }
+    }
 
     while (reader) {
       const { done, value } = await reader.read()
@@ -353,50 +384,44 @@ async function triggerRelay() {
       buffer = lines.pop() || ''
 
       for (const line of lines) {
-        if (line.startsWith('event: ')) {
-          currentEvent = line.slice(7).trim()
-        } else if (line.startsWith('data: ')) {
-          try {
-            const data = JSON.parse(line.slice(6))
-            if (currentEvent === 'token') {
-              const last = messages.value[messages.value.length - 1]
-              if (last?.speaker === data.speaker && last?.role === 'assistant' && last?._streaming) {
-                last.content += data.delta
-              } else {
-                messages.value.push({ role: 'assistant', speaker: data.speaker, content: data.delta, _key: ++msgKeyCounter, _streaming: true })
-              }
-              scrollToBottom()
-            } else if (currentEvent === 'turn_done') {
-              const last = messages.value.find((m: any) => m.speaker === data.speaker && m._streaming)
-              if (last) last._streaming = false
-              relayStatus.value = `${data.speaker} 完成`
-            } else if (currentEvent === 'round_done') {
-              relayStatus.value = '保存中...'
-              // Save all unsaved AI messages to DB
-              const unsaved = messages.value.filter((m: any) => m.role === 'assistant' && !m.id)
-              for (const m of unsaved) {
-                try {
-                  const { encrypted, iv } = await crypto.encryptData(m.content)
-                  const saved = await request(`/rooms/${roomId}/messages`, {
-                    method: 'POST',
-                    body: JSON.stringify({ content: encrypted, iv, speaker: m.speaker, role: 'assistant' }),
-                  })
-                  m.id = saved.id
-                } catch {}
-              }
-              relayStatus.value = ''
-            } else if (currentEvent === 'error') {
-              relayStatus.value = `${data.speaker} 出错: ${data.error}`
-            }
-          } catch {}
-        }
+        processLine(line)
       }
     }
-  } catch (e: any) {
-    relayStatus.value = `网络错误: ${e.message}`
-  }
 
-  relaying.value = false
-  scrollToBottom()
+    // Process any remaining buffer content
+    if (buffer.trim()) {
+      for (const line of buffer.split('\n')) {
+        processLine(line)
+      }
+    }
+
+    // Save all unsaved AI messages to DB
+    const unsaved = messages.value.filter((m: any) => m.role === 'assistant' && !m.id)
+    for (const m of unsaved) {
+      try {
+        const { encrypted, iv } = await crypto.encryptData(m.content)
+        const saved = await request(`/rooms/${roomId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ content: encrypted, iv, speaker: m.speaker, role: 'assistant' }),
+        })
+        m.id = saved.id
+      } catch {}
+    }
+    relayStatus.value = ''
+  } catch (e: any) {
+    if (e.name === 'AbortError') {
+      relayStatus.value = '已取消'
+    } else {
+      relayStatus.value = `网络错误: ${e.message}`
+    }
+  } finally {
+    relaying.value = false
+    abortController = null
+    scrollToBottom()
+  }
 }
+
+onUnmounted(() => {
+  abortController?.abort()
+})
 </script>

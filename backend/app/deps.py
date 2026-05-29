@@ -16,7 +16,7 @@ async def get_current_user(
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
-    user = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (int(payload["sub"]),))
+    user = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (int(payload.get("sub", 0)),))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return {**dict(user[0]), "auth_level": payload.get("auth_level", "normal"), "auth_method": payload.get("auth_method")}

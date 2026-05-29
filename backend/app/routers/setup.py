@@ -11,7 +11,7 @@ router = APIRouter()
 async def setup_status():
     from app.database import get_db as gdb
     db = await gdb()
-    admins = await db.execute_fetchall("SELECT id FROM users WHERE role = 'admin' AND totp_enabled = 1 AND passkey_enabled = 1")
+    admins = await db.execute_fetchall("SELECT id FROM users WHERE role = 'admin'")
     return {"setup_complete": len(admins) > 0}
 
 

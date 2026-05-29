@@ -113,12 +113,16 @@ async function saveApiKey(providerId: string) {
       ...blobData,
       api_keys: {
         ...(blobData.api_keys ?? {}),
-        [providerId]: apiKeyInputs[providerId] ?? '',
+        [providerId]: apiKeyInputs[providerId] || '',
       },
     }
 
     const { encrypted, iv } = await crypto.encryptData(updatedBlob)
-    const salt = localStorage.getItem('salt')!
+    const salt = localStorage.getItem('salt')
+    if (!salt) {
+      ElMessage.error('salt 数据丢失，请重新登录')
+      return
+    }
 
     await request('/users/me/blob', {
       method: 'PUT',

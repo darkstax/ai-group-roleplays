@@ -175,7 +175,8 @@ const pwRules: FormRules = {
 
 async function handleChangePassword() {
   if (!pwFormRef.value) return
-  await pwFormRef.value.validate()
+  const valid = await pwFormRef.value.validate().catch(() => false)
+  if (!valid) return
   pwLoading.value = true
   try {
     // Restore existing blob
@@ -197,6 +198,7 @@ async function handleChangePassword() {
       method: 'POST',
       body: JSON.stringify({
         old_password: pwForm.oldPassword,
+        new_password: pwForm.newPassword,
         new_encrypted_blob: encrypted,
         salt: newSalt,
         iv,

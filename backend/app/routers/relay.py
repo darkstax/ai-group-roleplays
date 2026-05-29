@@ -1,6 +1,7 @@
 import json
 import re
 import asyncio
+from urllib.parse import urlparse
 from typing import Optional
 from app.services.relay_engine import execute_relay
 from app.services.worldbook_matcher import get_constant_entries, match_entries
@@ -16,7 +17,7 @@ router = APIRouter()
 def parse_mention(text: str, character_names: list[str]) -> Optional[str]:
     """Check if user message @mentions a specific character. Returns name or None."""
     for name in character_names:
-        if re.search(rf"@{re.escape(name)}", text):
+        if re.search(rf"@{re.escape(name)}\b", text):
             return name
     return None
 
@@ -45,6 +46,10 @@ async def relay(
     custom_base_url = body.get("base_url")
 
     if custom_base_url:
+        # SSRF protection: only allow http/https schemes
+        parsed = urlparse(custom_base_url)
+        if parsed.scheme not in ("http", "https"):
+            raise HTTPException(400, "Invalid base_url scheme")
         base_url = custom_base_url
     else:
         from app.config import settings
@@ -132,11 +137,19 @@ async def relay(
 
         task = asyncio.create_task(run_relay())
 
-        while True:
-            event_type, data = await queue.get()
-            yield f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-            if event_type in ("round_done", "error"):
-                break
+        try:
+            while True:
+                event_type, data = await queue.get()
+                yield f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+                if event_type in ("round_done", "error"):
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
@@ -158,10 +171,10 @@ async def delete_message_from(room_id: int, message_id: int, user: dict = Depend
 
     target_time = msgs[0]["created_at"]
 
-    # Delete this message and all later ones
+    # Delete this message and all later ones by id
     await db.execute(
-        "DELETE FROM messages WHERE room_id = ? AND created_at >= ?",
-        (room_id, target_time)
+        "DELETE FROM messages WHERE room_id = ? AND id >= ?",
+        (room_id, message_id)
     )
     await db.commit()
     return {"ok": True}

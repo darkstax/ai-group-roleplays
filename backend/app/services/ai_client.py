@@ -42,8 +42,9 @@ async def call_ai_stream(
         async with client.stream("POST", url, headers=headers, json=body) as response:
             if response.status_code != 200:
                 error_body = await response.aread()
+                error_text = error_body.decode("utf-8", errors="replace")[:500]
                 raise httpx.HTTPStatusError(
-                    f"AI API error: {response.status_code}",
+                    f"AI API error {response.status_code}: {error_text}",
                     request=response.request,
                     response=response,
                 )
@@ -55,7 +56,10 @@ async def call_ai_stream(
                     break
                 try:
                     chunk = json.loads(data)
-                    delta = chunk.get("choices", [{}])[0].get("delta", {})
+                    choices = chunk.get("choices", [])
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta", {})
                     content = delta.get("content", "")
                     if content:
                         yield content
@@ -84,4 +88,7 @@ async def call_ai_sync(
         resp = await client.post(url, headers=headers, json=body)
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"]
+        choices = data.get("choices", [])
+        if not choices:
+            return ""
+        return choices[0].get("message", {}).get("content", "")

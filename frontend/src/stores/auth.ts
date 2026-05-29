@@ -1,25 +1,30 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref<string | null>(localStorage.getItem('token'))
-  const username = ref<string | null>(localStorage.getItem('username'))
-  const isAdmin = ref(false)
+  const token = ref<string | null>(sessionStorage.getItem('jwt'))
+  const role = ref<string | null>(sessionStorage.getItem('role'))
 
-  function setAuth(newToken: string, newUsername: string) {
-    token.value = newToken
-    username.value = newUsername
-    localStorage.setItem('token', newToken)
-    localStorage.setItem('username', newUsername)
+  function setAuth(t: string, r: string) {
+    token.value = t
+    role.value = r
+    sessionStorage.setItem('jwt', t)
+    sessionStorage.setItem('role', r)
   }
 
   function logout() {
     token.value = null
-    username.value = null
-    isAdmin.value = false
-    localStorage.removeItem('token')
-    localStorage.removeItem('username')
+    role.value = null
+    sessionStorage.removeItem('jwt')
+    sessionStorage.removeItem('role')
+    sessionStorage.removeItem('derived_key')
+    localStorage.removeItem('encrypted_blob')
+    localStorage.removeItem('salt')
+    localStorage.removeItem('iv')
   }
 
-  return { token, username, isAdmin, setAuth, logout }
+  const isLoggedIn = computed(() => !!token.value)
+  const isAdmin = computed(() => role.value === 'admin')
+
+  return { token, role, setAuth, logout, isLoggedIn, isAdmin }
 })

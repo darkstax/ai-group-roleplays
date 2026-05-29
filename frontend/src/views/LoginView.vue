@@ -11,7 +11,7 @@
         <el-form-item label="密码">
           <el-input v-model="password" type="password" show-password />
         </el-form-item>
-        <el-button type="primary" @click="handleLogin" :loading="loading" class="w-full">登录</el-button>
+        <el-button type="primary" native-type="submit" @click="handleLogin" :loading="loading" class="w-full">登录</el-button>
       </el-form>
       <div class="text-center mt-4">
         <router-link to="/register" class="text-blue-400 text-sm">没有账号？注册</router-link>

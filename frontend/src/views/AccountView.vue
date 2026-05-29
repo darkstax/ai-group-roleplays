@@ -100,6 +100,18 @@
         </div>
       </template>
     </el-card>
+
+    <!-- Passkey Section -->
+    <el-card class="mt-4">
+      <template #header>
+        <span class="font-bold">Passkey 通行密钥</span>
+      </template>
+      <el-alert title="Passkey 登录尚未在 Web 端实现" type="info" :closable="false" show-icon>
+        <template #default>
+          Passkey（通行密钥/WebAuthn）功能需要后端和浏览器端配合，当前版本暂未实现前端流程。后续版本将支持。
+        </template>
+      </el-alert>
+    </el-card>
   </div>
 </template>
 

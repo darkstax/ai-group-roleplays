@@ -66,7 +66,7 @@
 
     <!-- Input -->
     <div class="flex gap-2">
-      <el-input v-model="inputText" :placeholder="inputPlaceholder" @keyup.enter="sendMessage" :disabled="relaying" class="flex-1" />
+      <el-input v-model="inputText" :placeholder="inputPlaceholder" @keydown="handleKeydown" :disabled="relaying" class="flex-1" />
       <el-button type="primary" @click="sendMessage" :loading="relaying">发送</el-button>
     </div>
 
@@ -183,6 +183,13 @@ async function loadMessages() {
     content: m.iv ? await crypto.decrypt(m.content, m.iv, crypto.derivedKey!) : m.content,
   })))
   scrollToBottom()
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault()
+    sendMessage()
+  }
 }
 
 async function sendMessage() {

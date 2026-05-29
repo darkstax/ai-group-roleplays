@@ -1,84 +1,52 @@
 <template>
   <div>
-    <div class="mb-4 flex justify-between items-center">
-      <h2 class="text-xl font-bold">用户管理</h2>
-    </div>
+    <h2 class="text-xl font-bold mb-4">用户管理</h2>
 
-    <el-alert
-      v-if="authError"
-      title="需要提权认证"
-      description="当前账号没有管理员权限，无法访问此页面。请联系超级管理员获取权限。"
-      type="error"
-      show-icon
-      :closable="false"
-      class="mb-4"
-    />
-
-    <el-table v-else :data="users" stripe v-loading="loading">
-      <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="username" label="用户名" width="180" />
-      <el-table-column label="角色" width="120">
+    <el-table :data="users" stripe v-loading="loading">
+      <el-table-column prop="id" label="ID" width="60" />
+      <el-table-column prop="username" label="用户名" width="160" />
+      <el-table-column label="角色" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.role === 'admin' ? 'danger' : 'info'" disable-transitions>
-            {{ row.role === 'admin' ? '管理员' : '普通用户' }}
-          </el-tag>
+          <el-tag :type="row.role === 'admin' ? 'danger' : 'primary'" size="small">{{ row.role }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="TOTP" width="90" align="center">
+      <el-table-column label="TOTP" width="80" align="center">
         <template #default="{ row }">
-          <el-icon v-if="row.totp_enabled" color="#67c23a" :size="18">
-            <CircleCheckFilled />
-          </el-icon>
-          <el-icon v-else color="#c0c4cc" :size="18">
-            <CircleClose />
-          </el-icon>
-        </template>
-      </el-table-column>
-      <el-table-column label="Passkey" width="90" align="center">
-        <template #default="{ row }">
-          <el-icon v-if="row.passkey_enabled" color="#67c23a" :size="18">
-            <CircleCheckFilled />
-          </el-icon>
-          <el-icon v-else color="#c0c4cc" :size="18">
-            <CircleClose />
-          </el-icon>
+          <el-icon v-if="row.totp_enabled" color="#67c23a"><CircleCheckFilled /></el-icon>
+          <el-icon v-else color="#c0c4cc"><CircleClose /></el-icon>
         </template>
       </el-table-column>
       <el-table-column prop="created_at" label="注册时间" width="200">
-        <template #default="{ row }">
-          {{ formatTime(row.created_at) }}
-        </template>
+        <template #default="{ row }">{{ new Date(row.created_at).toLocaleString('zh-CN') }}</template>
       </el-table-column>
       <el-table-column label="操作" width="160">
         <template #default="{ row }">
-          <el-button size="small" type="warning" @click="requestRecoveryKey(row.id, row.username)">
-            生成恢复密钥
-          </el-button>
+          <el-button size="small" @click="generateRecovery(row.id)">生成恢复密钥</el-button>
         </template>
       </el-table-column>
     </el-table>
 
     <!-- Recovery key dialog -->
-    <el-dialog v-model="showRecoveryKey" title="恢复密钥已生成" width="480">
-      <div class="py-2">
-        <p class="mb-2 text-sm text-gray-500">为用户 <b>{{ recoveryTargetName }}</b> 生成的恢复密钥：</p>
-        <div class="flex items-center gap-2 bg-gray-50 rounded p-3 mb-3">
-          <el-text size="large" tag="b" class="text-base tracking-wider break-all flex-1">
-            {{ recoveryKey }}
-          </el-text>
-          <el-button size="small" @click="copyKey">复制</el-button>
-        </div>
-        <el-alert
-          title="请立即保存此密钥"
-          description="恢复密钥仅显示一次，关闭后无法再次查看。请将其安全地发送给对应用户。"
-          type="warning"
-          show-icon
-          :closable="false"
-        />
-        <p v-if="recoveryNote" class="mt-2 text-xs text-gray-400">{{ recoveryNote }}</p>
+    <el-dialog v-model="showRecovery" title="恢复密钥" width="480">
+      <el-alert type="warning" :closable="false" class="mb-4">
+        <template #title>请立即复制此密钥，关闭后将无法再次查看！</template>
+      </el-alert>
+      <div class="flex items-center gap-2 p-3 bg-gray-50 rounded">
+        <code class="flex-1 text-sm break-all">{{ recoveryKey }}</code>
+        <el-button size="small" @click="copyKey">复制</el-button>
       </div>
       <template #footer>
-        <el-button type="primary" @click="showRecoveryKey = false">完成</el-button>
+        <el-button type="primary" @click="showRecovery = false">我已复制，关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Elevated auth dialog -->
+    <el-dialog v-model="showElevate" title="需要提权认证" width="400" :close-on-click-modal="false">
+      <p class="mb-4 text-sm text-gray-600">管理员操作需要二次验证，请输入密码以提权：</p>
+      <el-input v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
+      <template #footer>
+        <el-button @click="showElevate = false">取消</el-button>
+        <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>
       </template>
     </el-dialog>
   </div>
@@ -87,72 +55,83 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useAuthStore } from '../stores/auth'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled, CircleClose } from '@element-plus/icons-vue'
 
-interface User {
-  id: number
-  username: string
-  role: string
-  totp_enabled: boolean
-  passkey_enabled: boolean
-  created_at: string
-}
-
 const { request } = useApi()
+const auth = useAuthStore()
 
-const users = ref<User[]>([])
+const users = ref<any[]>([])
 const loading = ref(false)
-const authError = ref(false)
-const showRecoveryKey = ref(false)
+const showRecovery = ref(false)
 const recoveryKey = ref('')
-const recoveryNote = ref('')
-const recoveryTargetName = ref('')
 
-onMounted(fetchUsers)
+const showElevate = ref(false)
+const elevatePassword = ref('')
+const elevating = ref(false)
+let pendingAction: (() => Promise<void>) | null = null
+
+onMounted(() => fetchUsers())
 
 async function fetchUsers() {
   loading.value = true
-  authError.value = false
   try {
     users.value = await request('/admin/users')
   } catch (err: any) {
-    if (err.message?.includes('403') || err.message?.toLowerCase().includes('forbidden')) {
-      authError.value = true
+    if (err.message?.includes('Elevated')) {
+      pendingAction = fetchUsers
+      showElevate.value = true
     } else {
-      ElMessage.error(err.message || '加载用户列表失败')
+      ElMessage.error(err.message || '加载失败')
     }
   } finally {
     loading.value = false
   }
 }
 
-async function requestRecoveryKey(userId: number, username: string) {
+async function doElevate() {
+  elevating.value = true
   try {
-    const resp = await request(`/admin/users/${userId}/recovery-key`, {
+    const data = await request('/auth/admin/upgrade', {
       method: 'POST',
+      body: JSON.stringify({ method: 'password', password: elevatePassword.value }),
     })
-    recoveryKey.value = resp.recovery_key
-    recoveryNote.value = resp.note || ''
-    recoveryTargetName.value = username
-    showRecoveryKey.value = true
+    const newToken = typeof data.token === 'string' ? data.token : data.token?.token
+    if (newToken) {
+      auth.token = newToken
+      sessionStorage.setItem('jwt', newToken)
+    }
+    showElevate.value = false
+    elevatePassword.value = ''
+    ElMessage.success('提权成功')
+    if (pendingAction) {
+      await pendingAction()
+      pendingAction = null
+    }
   } catch (err: any) {
-    if (err.message?.includes('403') || err.message?.toLowerCase().includes('forbidden')) {
-      authError.value = true
+    ElMessage.error('提权失败: ' + (err.message || '密码错误'))
+  } finally {
+    elevating.value = false
+  }
+}
+
+async function generateRecovery(userId: number) {
+  try {
+    const resp = await request(`/admin/users/${userId}/recovery-key`, { method: 'POST' })
+    recoveryKey.value = resp.recovery_key
+    showRecovery.value = true
+  } catch (err: any) {
+    if (err.message?.includes('Elevated')) {
+      pendingAction = () => generateRecovery(userId)
+      showElevate.value = true
     } else {
-      ElMessage.error(err.message || '生成恢复密钥失败')
+      ElMessage.error(err.message || '生成失败')
     }
   }
 }
 
 function copyKey() {
-  navigator.clipboard.writeText(recoveryKey.value).then(() => {
-    ElMessage.success('已复制到剪贴板')
-  })
-}
-
-function formatTime(iso: string): string {
-  if (!iso) return '--'
-  return new Date(iso).toLocaleString('zh-CN')
+  navigator.clipboard.writeText(recoveryKey.value).then(() => ElMessage.success('已复制'))
 }
 </script>

@@ -11,7 +11,7 @@
         <el-form-item label="密码">
           <el-input v-model="password" type="password" show-password />
         </el-form-item>
-        <el-button type="primary" @click="handleSetup" :loading="loading" class="w-full">创建管理员</el-button>
+        <el-button type="primary" native-type="submit" @click="handleSetup" :loading="loading" class="w-full">创建管理员</el-button>
       </el-form>
       <div v-else class="text-center">
         <p class="text-green-500 mb-4">管理员创建成功！</p>

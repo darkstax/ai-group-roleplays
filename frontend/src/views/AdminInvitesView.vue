@@ -5,55 +5,30 @@
       <el-button type="primary" @click="showGenerate = true">生成邀请码</el-button>
     </div>
 
-    <el-alert
-      v-if="authError"
-      title="需要提权认证"
-      description="当前账号没有管理员权限，无法访问此页面。请联系超级管理员获取权限。"
-      type="error"
-      show-icon
-      :closable="false"
-      class="mb-4"
-    />
-
-    <el-table v-else :data="invites" stripe v-loading="loading">
+    <el-table :data="invites" stripe v-loading="loading">
       <el-table-column prop="code" label="邀请码" width="220">
         <template #default="{ row }">
-          <el-text
-            class="cursor-pointer"
-            @click="copyCode(row.code)"
-          >
-            {{ row.code }}
-          </el-text>
-          <el-icon class="ml-1 cursor-pointer" @click="copyCode(row.code)">
-            <CopyDocument />
-          </el-icon>
+          <el-text class="cursor-pointer" @click="copyCode(row.code)">{{ row.code }}</el-text>
+          <el-icon class="ml-1 cursor-pointer" @click="copyCode(row.code)"><CopyDocument /></el-icon>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="120">
         <template #default="{ row }">
-          <el-tag :type="statusType(row)" disable-transitions>
-            {{ statusLabel(row) }}
-          </el-tag>
+          <el-tag :type="statusType(row)" disable-transitions>{{ statusLabel(row) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="used_by_name" label="使用者" width="160">
-        <template #default="{ row }">
-          {{ row.used_by_name || '--' }}
-        </template>
+        <template #default="{ row }">{{ row.used_by_name || '--' }}</template>
       </el-table-column>
       <el-table-column prop="created_at" label="创建时间" width="200">
-        <template #default="{ row }">
-          {{ formatTime(row.created_at) }}
-        </template>
+        <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
       </el-table-column>
       <el-table-column prop="expires_at" label="过期时间" width="200">
-        <template #default="{ row }">
-          {{ formatTime(row.expires_at) }}
-        </template>
+        <template #default="{ row }">{{ formatTime(row.expires_at) }}</template>
       </el-table-column>
     </el-table>
 
-    <!-- Generate invite code dialog -->
+    <!-- Generate dialog -->
     <el-dialog v-model="showGenerate" title="生成邀请码" width="420">
       <el-form label-width="80px">
         <el-form-item label="有效期">
@@ -71,19 +46,27 @@
       </template>
     </el-dialog>
 
-    <!-- Show generated code dialog -->
+    <!-- Show generated code -->
     <el-dialog v-model="showCode" title="邀请码已生成" width="420">
       <div class="text-center py-4">
         <p class="mb-3 text-sm text-gray-500">请复制以下邀请码并发送给目标用户：</p>
         <div class="flex items-center justify-center gap-2">
-          <el-text size="large" tag="b" class="text-lg tracking-wider">
-            {{ generatedCode }}
-          </el-text>
+          <el-text size="large" tag="b" class="text-lg tracking-wider">{{ generatedCode }}</el-text>
           <el-button size="small" @click="copyCode(generatedCode)">复制</el-button>
         </div>
       </div>
       <template #footer>
         <el-button type="primary" @click="showCode = false">完成</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Elevated auth dialog -->
+    <el-dialog v-model="showElevate" title="需要提权认证" width="400" :close-on-click-modal="false">
+      <p class="mb-4 text-sm text-gray-600">管理员操作需要二次验证，请输入密码以提权：</p>
+      <el-input v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
+      <template #footer>
+        <el-button @click="showElevate = false">取消</el-button>
+        <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>
       </template>
     </el-dialog>
   </div>
@@ -92,45 +75,67 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useAuthStore } from '../stores/auth'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
-interface Invite {
-  id: number
-  code: string
-  used_by: number | null
-  used_by_name: string | null
-  is_used: boolean
-  created_at: string
-  expires_at: string
-}
-
 const { request } = useApi()
+const auth = useAuthStore()
 
-const invites = ref<Invite[]>([])
+const invites = ref<any[]>([])
 const loading = ref(false)
-const authError = ref(false)
 const showGenerate = ref(false)
 const showCode = ref(false)
 const generating = ref(false)
 const expiresInDays = ref(7)
 const generatedCode = ref('')
 
-onMounted(fetchInvites)
+const showElevate = ref(false)
+const elevatePassword = ref('')
+const elevating = ref(false)
+let pendingAction: (() => Promise<void>) | null = null
 
-async function fetchInvites() {
+onMounted(() => fetchData())
+
+async function fetchData() {
   loading.value = true
-  authError.value = false
   try {
     invites.value = await request('/admin/invites')
   } catch (err: any) {
-    if (err.message?.includes('403') || err.message?.toLowerCase().includes('forbidden')) {
-      authError.value = true
+    if (err.message?.includes('Elevated')) {
+      pendingAction = fetchData
+      showElevate.value = true
     } else {
-      ElMessage.error(err.message || '加载邀请码列表失败')
+      ElMessage.error(err.message || '加载失败')
     }
   } finally {
     loading.value = false
+  }
+}
+
+async function doElevate() {
+  elevating.value = true
+  try {
+    const data = await request('/auth/admin/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ method: 'password', password: elevatePassword.value }),
+    })
+    const newToken = typeof data.token === 'string' ? data.token : data.token?.token
+    if (newToken) {
+      auth.token = newToken
+      sessionStorage.setItem('jwt', newToken)
+    }
+    showElevate.value = false
+    elevatePassword.value = ''
+    ElMessage.success('提权成功')
+    if (pendingAction) {
+      await pendingAction()
+      pendingAction = null
+    }
+  } catch (err: any) {
+    ElMessage.error('提权失败: ' + (err.message || '密码错误'))
+  } finally {
+    elevating.value = false
   }
 }
 
@@ -144,13 +149,14 @@ async function generateCode() {
     generatedCode.value = resp.code
     showGenerate.value = false
     showCode.value = true
-    fetchInvites()
+    fetchData()
   } catch (err: any) {
-    if (err.message?.includes('403') || err.message?.toLowerCase().includes('forbidden')) {
-      authError.value = true
+    if (err.message?.includes('Elevated')) {
+      pendingAction = generateCode
       showGenerate.value = false
+      showElevate.value = true
     } else {
-      ElMessage.error(err.message || '生成邀请码失败')
+      ElMessage.error(err.message || '生成失败')
     }
   } finally {
     generating.value = false
@@ -158,29 +164,11 @@ async function generateCode() {
 }
 
 function copyCode(code: string) {
-  navigator.clipboard.writeText(code).then(() => {
-    ElMessage.success('已复制到剪贴板')
-  })
+  navigator.clipboard.writeText(code).then(() => ElMessage.success('已复制'))
 }
 
-function isExpired(row: Invite): boolean {
-  return !!row.expires_at && new Date(row.expires_at) < new Date()
-}
-
-function statusType(row: Invite): '' | 'success' | 'info' | 'warning' | 'danger' {
-  if (row.is_used) return 'info'
-  if (isExpired(row)) return 'danger'
-  return 'success'
-}
-
-function statusLabel(row: Invite): string {
-  if (row.is_used) return '已使用'
-  if (isExpired(row)) return '已过期'
-  return '有效'
-}
-
-function formatTime(iso: string): string {
-  if (!iso) return '--'
-  return new Date(iso).toLocaleString('zh-CN')
-}
+function isExpired(row: any) { return !!row.expires_at && new Date(row.expires_at) < new Date() }
+function statusType(row: any) { if (row.is_used) return 'info'; if (isExpired(row)) return 'danger'; return 'success' }
+function statusLabel(row: any) { if (row.is_used) return '已使用'; if (isExpired(row)) return '已过期'; return '有效' }
+function formatTime(iso: string) { return iso ? new Date(iso).toLocaleString('zh-CN') : '--' }
 </script>

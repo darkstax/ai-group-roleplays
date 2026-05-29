@@ -1,3 +1,4 @@
+import secrets as _secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
@@ -6,6 +7,14 @@ from fastapi.responses import FileResponse
 from app.database import init_db, close_db
 from app.config import settings
 from app.routers import auth, users, providers, rooms, relay, admin, setup
+
+# Auto-generate first admin token if not set
+if not settings.first_admin_token:
+    settings.first_admin_token = _secrets.token_urlsafe(32)
+    print(f"\n{'='*60}")
+    print(f"  First admin setup token: {settings.first_admin_token}")
+    print(f"  Setup URL: http://<your-ip>:8000/setup?token={settings.first_admin_token}")
+    print(f"{'='*60}\n")
 
 
 @asynccontextmanager

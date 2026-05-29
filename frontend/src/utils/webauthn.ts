@@ -4,6 +4,9 @@
  */
 
 function base64urlToBuffer(base64url: string): ArrayBuffer {
+  if (typeof base64url !== 'string' || !base64url) {
+    throw new Error('Invalid base64url input')
+  }
   const padded = base64url.replace(/-/g, '+').replace(/_/g, '/')
   const pad = padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4))
   const binary = atob(padded + pad)

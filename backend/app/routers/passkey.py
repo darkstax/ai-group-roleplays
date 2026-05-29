@@ -78,7 +78,7 @@ async def passkey_register_options(
 
     _pending_challenges[f"reg:{user['id']}"] = options.challenge
 
-    return options_to_json(options)
+    return json.loads(options_to_json(options))
 
 
 @router.post("/passkey/register/verify")
@@ -139,17 +139,17 @@ async def passkey_login_options(
     if not username:
         raise HTTPException(400, "username required")
 
+    rp_id = request.headers.get("host", "localhost").split(":")[0]
     users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (username,))
+
     if not users:
         # Don't reveal if user exists — return generic options
-        rp_id = request.headers.get("host", "localhost").split(":")[0]
         options = generate_authentication_options(rp_id=rp_id)
-        return options_to_json(options)
+        return json.loads(options_to_json(options))
 
     user = dict(users[0])
     existing_creds = json.loads(user.get("passkey_credentials") or "[]")
 
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
     allow = [
         PublicKeyCredentialDescriptor(id=base64.urlsafe_b64decode(c["credential_id"]))
         for c in existing_creds
@@ -163,7 +163,7 @@ async def passkey_login_options(
 
     _pending_challenges[f"auth:{username}"] = options.challenge
 
-    return options_to_json(options)
+    return json.loads(options_to_json(options))
 
 
 @router.post("/passkey/login/verify")

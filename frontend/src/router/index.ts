@@ -1,0 +1,37 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('../views/LoginView.vue') },
+    { path: '/register', name: 'register', component: () => import('../views/RegisterView.vue') },
+    { path: '/setup', name: 'setup', component: () => import('../views/SetupView.vue') },
+    {
+      path: '/',
+      component: () => import('../components/AppLayout.vue'),
+      meta: { requiresAuth: true },
+      children: [
+        { path: '', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+        { path: 'rooms', name: 'rooms', component: () => import('../views/RoomsView.vue') },
+        { path: 'rooms/:id', name: 'chat', component: () => import('../views/ChatView.vue') },
+        { path: 'rooms/:id/settings', name: 'room-settings', component: () => import('../views/RoomSettingsView.vue') },
+        { path: 'library/characters', name: 'characters', component: () => import('../views/CharactersView.vue') },
+        { path: 'library/worldbooks', name: 'worldbooks', component: () => import('../views/WorldBooksView.vue') },
+        { path: 'providers', name: 'providers', component: () => import('../views/ProvidersView.vue') },
+        { path: 'settings/account', name: 'account', component: () => import('../views/AccountView.vue') },
+        { path: 'admin/invites', name: 'admin-invites', component: () => import('../views/AdminInvitesView.vue') },
+        { path: 'admin/users', name: 'admin-users', component: () => import('../views/AdminUsersView.vue') },
+      ],
+    },
+  ],
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.requiresAuth && !auth.token) {
+    return { name: 'login' }
+  }
+})
+
+export default router

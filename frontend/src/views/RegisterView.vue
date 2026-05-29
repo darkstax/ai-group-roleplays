@@ -1,1 +1,72 @@
-<template><div>RegisterView TODO</div></template>
+<template>
+  <div class="flex items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 to-slate-700">
+    <el-card class="w-96">
+      <template #header>
+        <h2 class="text-xl font-bold text-center">注册</h2>
+      </template>
+      <el-form @submit.prevent="handleRegister">
+        <el-form-item label="邀请码">
+          <el-input v-model="inviteCode" />
+        </el-form-item>
+        <el-form-item label="用户名">
+          <el-input v-model="username" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="password" type="password" show-password />
+        </el-form-item>
+        <el-button type="primary" @click="handleRegister" :loading="loading" class="w-full">注册</el-button>
+      </el-form>
+      <div class="text-center mt-4">
+        <router-link to="/login" class="text-blue-400 text-sm">已有账号？登录</router-link>
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import { useCryptoStore } from '../stores/crypto'
+import { useApi } from '../composables/useApi'
+import { ElMessage } from 'element-plus'
+
+const router = useRouter()
+const auth = useAuthStore()
+const crypto = useCryptoStore()
+const { request } = useApi()
+const inviteCode = ref('')
+const username = ref('')
+const password = ref('')
+const loading = ref(false)
+
+async function handleRegister() {
+  loading.value = true
+  try {
+    const saltArray = window.crypto.getRandomValues(new Uint8Array(16))
+    const salt = btoa(String.fromCharCode(...saltArray))
+    const key = await crypto.deriveKey(password.value, salt)
+    const emptyBlob = { api_keys: {}, custom_providers: [], characters: [], world_books: [] }
+    const { encrypted, iv } = await crypto.encrypt(JSON.stringify(emptyBlob), key)
+
+    const data = await request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: username.value,
+        password: password.value,
+        invite_code: inviteCode.value,
+        encrypted_blob: encrypted,
+        salt,
+        iv,
+      }),
+    })
+    auth.setAuth(data.token, 'user')
+    await crypto.unlock(password.value, salt, iv, encrypted)
+    router.push('/')
+  } catch (e: any) {
+    ElMessage.error(e.message)
+  } finally {
+    loading.value = false
+  }
+}
+</script>

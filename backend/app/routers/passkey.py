@@ -278,9 +278,9 @@ async def enable_passkey_only(
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Enable passkey-only login. Client sends the current blob key (base64).
-    Server encrypts it with a server-derived key and stores it.
-    After passkey login, server returns the blob key so client skips password prompt."""
+    """Enable passkey-only login (admin only)."""
+    if user["role"] != "admin":
+        raise HTTPException(403, "Passkey-only login is restricted to admin users")
     body = await request.json()
     blob_key = body.get("blob_key", "")
     if not blob_key:
@@ -304,7 +304,9 @@ async def disable_passkey_only(
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Disable passkey-only login. User will need password to unlock data after passkey auth."""
+    """Disable passkey-only login."""
+    if user["role"] != "admin":
+        raise HTTPException(403, "Passkey-only login is restricted to admin users")
     await db.execute(
         "UPDATE users SET passkey_only_enabled = 0, passkey_encrypted_blob_key = '' WHERE id = ?",
         (user["id"],),

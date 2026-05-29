@@ -113,17 +113,19 @@
           添加更多 Passkey
         </el-button>
 
-        <el-divider />
-        <div class="flex items-center justify-between">
-          <div>
-            <div class="font-medium">Passkey 唯一登录</div>
-            <div class="text-xs text-gray-400 mt-1">
-              开启后，Passkey 登录无需再输入密码解锁数据。
-              <el-tag size="small" type="warning" class="ml-1">安全性降低</el-tag>
+        <template v-if="isAdmin">
+          <el-divider />
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-medium">Passkey 唯一登录</div>
+              <div class="text-xs text-gray-400 mt-1">
+                开启后，Passkey 登录无需再输入密码解锁数据。
+                <el-tag size="small" type="warning" class="ml-1">安全性降低</el-tag>
+              </div>
             </div>
+            <el-switch v-model="passkeyOnly" :loading="passkeyOnlyLoading" @change="handlePasskeyOnlyToggle" />
           </div>
-          <el-switch v-model="passkeyOnly" :loading="passkeyOnlyLoading" @change="handlePasskeyOnlyToggle" />
-        </div>
+        </template>
       </template>
 
       <template v-else>
@@ -139,15 +141,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useCryptoStore } from '../stores/crypto'
+import { useAuthStore } from '../stores/auth'
 import { registerPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const { request } = useApi()
 const crypto = useCryptoStore()
+const auth = useAuthStore()
+const isAdmin = computed(() => auth.isAdmin)
 
 // ---------- User Info ----------
 const userInfo = reactive({

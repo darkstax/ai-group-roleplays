@@ -54,6 +54,18 @@ export const useCryptoStore = defineStore('crypto', () => {
     return JSON.parse(decrypted)
   }
 
+  async function unlockWithBlobKey(blobKeyBase64: string, salt: string, iv: string, encryptedBlob: string): Promise<any> {
+    const rawKey = Uint8Array.from(atob(blobKeyBase64), c => c.charCodeAt(0))
+    const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
+    derivedKey.value = key
+    sessionStorage.setItem('derived_key', blobKeyBase64)
+    localStorage.setItem('encrypted_blob', encryptedBlob)
+    localStorage.setItem('salt', salt)
+    localStorage.setItem('iv', iv)
+    const decrypted = await decrypt(encryptedBlob, iv, key)
+    return JSON.parse(decrypted)
+  }
+
   async function tryRestore(): Promise<any | null> {
     const cachedKey = sessionStorage.getItem('derived_key')
     const blob = localStorage.getItem('encrypted_blob')
@@ -75,5 +87,11 @@ export const useCryptoStore = defineStore('crypto', () => {
     return encrypt(JSON.stringify(data), derivedKey.value)
   }
 
-  return { derivedKey, deriveKey, decrypt, encrypt, unlock, tryRestore, encryptData, isSecureContext }
+  async function exportBlobKey(): Promise<string> {
+    if (!derivedKey.value) throw new Error('Not unlocked')
+    const rawKey = await crypto.subtle.exportKey('raw', derivedKey.value)
+    return btoa(String.fromCharCode(...new Uint8Array(rawKey)))
+  }
+
+  return { derivedKey, deriveKey, decrypt, encrypt, unlock, unlockWithBlobKey, tryRestore, encryptData, exportBlobKey, isSecureContext }
 })

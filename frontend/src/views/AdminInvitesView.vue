@@ -61,14 +61,20 @@
     </el-dialog>
 
     <!-- Elevated auth dialog -->
-    <el-dialog v-model="showElevate" title="需要提权认证" width="400" :close-on-click-modal="false">
-      <p class="mb-4 text-sm text-gray-600">
-        你当前使用 <b>{{ loginMethodLabel }}</b> 登录，需要使用 <b>{{ elevateMethodLabel }}</b> 完成二次验证：
+    <el-dialog v-model="showElevate" title="需要提权认证" width="420" :close-on-click-modal="false">
+      <p class="mb-3 text-sm text-gray-600">
+        你当前使用 <b>{{ loginMethodLabel }}</b> 登录，请选择另一种方式完成二次验证：
       </p>
+      <el-radio-group v-model="elevateMethod" class="mb-4">
+        <el-radio v-if="loginMethod !== 'totp'" value="totp">TOTP 验证码</el-radio>
+        <el-radio v-if="loginMethod !== 'password'" value="password">密码</el-radio>
+        <el-radio value="passkey">Passkey</el-radio>
+      </el-radio-group>
       <el-input v-if="elevateMethod === 'totp'"
         v-model="elevateCode" maxlength="6" placeholder="输入 6 位验证码" @keyup.enter="doElevate" />
-      <el-input v-else
+      <el-input v-else-if="elevateMethod === 'password'"
         v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
+      <p v-else class="text-sm text-gray-400">点击「验证」后按提示完成 Passkey 认证</p>
       <template #footer>
         <el-button @click="showElevate = false">取消</el-button>
         <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>
@@ -82,6 +88,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
 import { getAuthMethod } from '../utils/auth'
+import { loginWithPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
@@ -102,9 +109,9 @@ const elevateCode = ref('')
 const elevating = ref(false)
 let pendingAction: (() => Promise<void>) | null = null
 
-const elevateMethod = computed(() => getAuthMethod() === 'password' ? 'totp' : 'password')
-const elevateMethodLabel = computed(() => elevateMethod.value === 'totp' ? 'TOTP 验证码' : '密码')
-const loginMethodLabel = computed(() => getAuthMethod() === 'password' ? '密码' : 'TOTP 验证码')
+const elevateMethod = ref(getAuthMethod() === 'totp' ? 'password' : 'totp')
+const loginMethod = computed(() => getAuthMethod())
+const loginMethodLabel = computed(() => loginMethod.value === 'password' ? '密码' : loginMethod.value === 'totp' ? 'TOTP 验证码' : 'Passkey')
 
 onMounted(() => fetchData())
 
@@ -130,8 +137,12 @@ async function doElevate() {
     const body: any = { method: elevateMethod.value }
     if (elevateMethod.value === 'totp') {
       body.code = elevateCode.value
-    } else {
+    } else if (elevateMethod.value === 'password') {
       body.password = elevatePassword.value
+    } else if (elevateMethod.value === 'passkey') {
+      const options = await request('/auth/passkey/elevation/options', { method: 'POST' })
+      const credential = await loginWithPasskey(options)
+      body.passkey_credential = credential
     }
     const data = await request('/auth/admin/upgrade', {
       method: 'POST',

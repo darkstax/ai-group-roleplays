@@ -71,3 +71,27 @@ def generate_recovery_key() -> str:
 
 def generate_first_admin_token() -> str:
     return secrets.token_urlsafe(32)
+
+
+def encrypt_blob_key_for_passkey(blob_key: str, user_id: int, server_secret: str) -> str:
+    """Encrypt the client's AES blob key with a server-derived key for passkey-only login.
+
+    Uses PBKDF2(server_secret, f'user-{user_id}') to derive a per-user AES-256 key.
+    The server stores the encrypted blob key; after passkey login it can decrypt and
+    return it so the client unlocks its data without a password.
+    """
+    import struct
+    dk = hashlib.pbkdf2_hmac("sha256", server_secret.encode(), f"user-{user_id}".encode(), 100_000, dklen=32)
+    aesgcm = AESGCM(dk)
+    nonce = secrets.token_bytes(12)
+    ct = aesgcm.encrypt(nonce, blob_key.encode(), None)
+    return base64.b64encode(nonce + ct).decode()
+
+
+def decrypt_blob_key_for_passkey(encrypted: str, user_id: int, server_secret: str) -> str:
+    """Decrypt the server-side stored blob key."""
+    dk = hashlib.pbkdf2_hmac("sha256", server_secret.encode(), f"user-{user_id}".encode(), 100_000, dklen=32)
+    raw = base64.b64decode(encrypted)
+    nonce, ct = raw[:12], raw[12:]
+    aesgcm = AESGCM(dk)
+    return aesgcm.decrypt(nonce, ct, None).decode()

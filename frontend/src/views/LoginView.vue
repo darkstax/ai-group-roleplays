@@ -90,10 +90,17 @@ async function handlePasskeyLogin() {
       method: 'POST',
       body: JSON.stringify({ username: username.value, credential }),
     })
-    // Passkey verified — now need password to unlock encryption
+    // Passkey verified — check if passkey-only mode (blob_key returned)
     auth.setAuth(data.token, data.role)
-    passkeyLoginData = data
-    showPasswordPrompt.value = true
+    if (data.passkey_only && data.blob_key) {
+      // Passkey-only mode: use server-returned blob key directly
+      await crypto.unlockWithBlobKey(data.blob_key, data.salt, data.iv, data.encrypted_blob)
+      router.push('/')
+    } else {
+      // Normal mode: need password to derive encryption key
+      passkeyLoginData = data
+      showPasswordPrompt.value = true
+    }
   } catch (e: any) {
     if (e.name === 'NotAllowedError') {
       ElMessage.warning('Passkey 登录被取消')

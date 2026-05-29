@@ -10,8 +10,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.deps import get_current_user
 from app.database import get_db
-from app.crypto import create_jwt
+from app.crypto import create_jwt, encrypt_blob_key_for_passkey, decrypt_blob_key_for_passkey
 from app.models import PasskeyLoginVerifyRequest
+from app.config import settings
 import aiosqlite
 
 from webauthn import (
@@ -40,6 +41,13 @@ def _b64url_encode(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
+def _b64url_decode(s: str) -> bytes:
+    """Decode base64url with or without padding."""
+    s = s.rstrip("=")
+    pad = "=" * (-len(s) % 4)
+    return base64.urlsafe_b64decode(s + pad)
+
+
 def _get_origin(request: Request) -> str:
     """Derive the expected origin from the request."""
     proto = request.headers.get("x-forwarded-proto", request.url.scheme)
@@ -59,7 +67,7 @@ async def passkey_register_options(
     # Load existing credentials to exclude them
     existing_creds = json.loads(user.get("passkey_credentials") or "[]")
     exclude = [
-        PublicKeyCredentialDescriptor(id=base64.urlsafe_b64decode(c["credential_id"]))
+        PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
         for c in existing_creds
     ]
 
@@ -151,7 +159,7 @@ async def passkey_login_options(
     existing_creds = json.loads(user.get("passkey_credentials") or "[]")
 
     allow = [
-        PublicKeyCredentialDescriptor(id=base64.urlsafe_b64decode(c["credential_id"]))
+        PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
         for c in existing_creds
     ] if existing_creds else None
 
@@ -190,7 +198,7 @@ async def passkey_login_verify(
     if isinstance(raw_id, str):
         # Normalize: browser may send base64url
         try:
-            raw_id_bytes = base64.urlsafe_b64decode(raw_id + "==")
+            raw_id_bytes = _b64url_decode(raw_id)
         except Exception:
             raw_id_bytes = raw_id.encode()
     else:
@@ -199,7 +207,7 @@ async def passkey_login_verify(
     matched_cred = None
     for c in existing_creds:
         try:
-            stored_bytes = base64.urlsafe_b64decode(c["credential_id"] + "==")
+            stored_bytes = _b64url_decode(c["credential_id"])
             if stored_bytes == raw_id_bytes:
                 matched_cred = c
                 break
@@ -218,7 +226,7 @@ async def passkey_login_verify(
             expected_challenge=expected_challenge,
             expected_rp_id=rp_id,
             expected_origin=origin,
-            credential_public_key=base64.urlsafe_b64decode(matched_cred["public_key"] + "=="),
+            credential_public_key=_b64url_decode(matched_cred["public_key"]),
             credential_current_sign_count=matched_cred.get("sign_count", 0),
         )
     except Exception as e:
@@ -239,13 +247,67 @@ async def passkey_login_verify(
         "auth_level": "normal",
         "auth_method": "passkey",
     })
-    return {
+    result = {
         "token": token,
         "user_id": user["id"],
         "role": user["role"],
         "totp_enabled": bool(user["totp_enabled"]),
         "passkey_enabled": bool(user["passkey_enabled"]),
+        "passkey_only": bool(user.get("passkey_only_enabled")),
         "encrypted_blob": user["encrypted_blob"],
         "salt": user["salt"],
         "iv": user["iv"],
     }
+
+    # If passkey-only mode is enabled, include the decrypted blob key
+    if user.get("passkey_only_enabled") and user.get("passkey_encrypted_blob_key"):
+        try:
+            blob_key = decrypt_blob_key_for_passkey(
+                user["passkey_encrypted_blob_key"], user["id"], settings.secret_key
+            )
+            result["blob_key"] = blob_key
+        except Exception as e:
+            logger.error("Failed to decrypt blob key for user %d: %s", user["id"], e)
+
+    return result
+
+
+@router.post("/passkey-only/enable")
+async def enable_passkey_only(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Enable passkey-only login. Client sends the current blob key (base64).
+    Server encrypts it with a server-derived key and stores it.
+    After passkey login, server returns the blob key so client skips password prompt."""
+    body = await request.json()
+    blob_key = body.get("blob_key", "")
+    if not blob_key:
+        raise HTTPException(400, "blob_key required (base64 of the raw AES key)")
+
+    existing_creds = json.loads(user.get("passkey_credentials") or "[]")
+    if not existing_creds:
+        raise HTTPException(400, "Register a passkey first")
+
+    encrypted_key = encrypt_blob_key_for_passkey(blob_key, user["id"], settings.secret_key)
+    await db.execute(
+        "UPDATE users SET passkey_only_enabled = 1, passkey_encrypted_blob_key = ? WHERE id = ?",
+        (encrypted_key, user["id"]),
+    )
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/passkey-only/disable")
+async def disable_passkey_only(
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Disable passkey-only login. User will need password to unlock data after passkey auth."""
+    await db.execute(
+        "UPDATE users SET passkey_only_enabled = 0, passkey_encrypted_blob_key = '' WHERE id = ?",
+        (user["id"],),
+    )
+    await db.commit()
+    return {"ok": True}

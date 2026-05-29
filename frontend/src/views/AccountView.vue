@@ -112,6 +112,18 @@
         <el-button type="primary" class="mt-4" :loading="passkeyLoading" @click="handleRegisterPasskey">
           添加更多 Passkey
         </el-button>
+
+        <el-divider />
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="font-medium">Passkey 唯一登录</div>
+            <div class="text-xs text-gray-400 mt-1">
+              开启后，Passkey 登录无需再输入密码解锁数据。
+              <el-tag size="small" type="warning" class="ml-1">安全性降低</el-tag>
+            </div>
+          </div>
+          <el-switch v-model="passkeyOnly" :loading="passkeyOnlyLoading" @change="handlePasskeyOnlyToggle" />
+        </div>
       </template>
 
       <template v-else>
@@ -144,15 +156,7 @@ const userInfo = reactive({
   role: '',
   totp_enabled: false,
   passkey_enabled: false,
-})
-
-onMounted(async () => {
-  try {
-    const data = await request('/users/me')
-    Object.assign(userInfo, data)
-  } catch (e: any) {
-    ElMessage.error('获取用户信息失败：' + e.message)
-  }
+  passkey_only_enabled: false,
 })
 
 // ---------- Change Password ----------
@@ -289,6 +293,42 @@ function cancelTotpSetup() {
 
 // ---------- Passkey ----------
 const passkeyLoading = ref(false)
+const passkeyOnly = ref(false)
+const passkeyOnlyLoading = ref(false)
+
+// Sync passkeyOnly after userInfo is loaded
+onMounted(async () => {
+  try {
+    const data = await request('/users/me')
+    Object.assign(userInfo, data)
+    passkeyOnly.value = !!data.passkey_only_enabled
+  } catch (e: any) {
+    ElMessage.error('获取用户信息失败：' + e.message)
+  }
+})
+
+async function handlePasskeyOnlyToggle(enabled: boolean | string | number) {
+  passkeyOnlyLoading.value = true
+  try {
+    if (enabled) {
+      const blobKey = await crypto.exportBlobKey()
+      await request('/auth/passkey-only/enable', {
+        method: 'POST',
+        body: JSON.stringify({ blob_key: blobKey }),
+      })
+      ElMessage.success('Passkey 唯一登录已开启')
+    } else {
+      await request('/auth/passkey-only/disable', { method: 'POST' })
+      ElMessage.success('Passkey 唯一登录已关闭')
+    }
+    userInfo.passkey_only_enabled = !!enabled
+  } catch (e: any) {
+    passkeyOnly.value = !enabled
+    ElMessage.error('操作失败：' + (e.message || '未知错误'))
+  } finally {
+    passkeyOnlyLoading.value = false
+  }
+}
 
 async function handleRegisterPasskey() {
   passkeyLoading.value = true

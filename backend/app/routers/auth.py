@@ -1,4 +1,7 @@
-from fastapi import APIRouter, HTTPException, Depends
+import json
+import base64
+import logging
+from fastapi import APIRouter, HTTPException, Depends, Request
 from app.database import get_db
 from app.models import (
     RegisterRequest, LoginRequest, LoginResponse,
@@ -11,7 +14,26 @@ from app.crypto import (
 from app.deps import get_current_user, require_admin
 import aiosqlite
 
+from webauthn import verify_authentication_response, generate_authentication_options
+from webauthn.helpers import options_to_json
+from webauthn.helpers.structs import (
+    PublicKeyCredentialDescriptor,
+    UserVerificationRequirement,
+)
+
+logger = logging.getLogger("uvicorn.error")
+
 router = APIRouter()
+
+# Shared with passkey.py — keep in sync
+_elevation_challenges: dict[str, bytes] = {}  # key: f"elevate:{user_id}"
+
+
+def _b64url_decode(s: str) -> bytes:
+    """Decode base64url with or without padding."""
+    s = s.rstrip("=")
+    pad = "=" * (-len(s) % 4)
+    return base64.urlsafe_b64decode(s + pad)
 
 
 @router.post("/register")
@@ -127,7 +149,52 @@ async def admin_upgrade(req: AdminUpgradeRequest, user: dict = Depends(get_curre
         if not req.password or not verify_password(req.password, full_user["password_hash"]):
             raise HTTPException(401, "Invalid password")
     elif req.method == "passkey":
-        raise HTTPException(501, "Passkey verification not yet implemented")
+        if not req.passkey_credential:
+            raise HTTPException(400, "passkey_credential required")
+        expected_challenge = _elevation_challenges.pop(f"elevate:{user['id']}", None)
+        if not expected_challenge:
+            raise HTTPException(400, "No pending passkey elevation challenge. Request /auth/passkey/elevation/options first.")
+
+        existing_creds = json.loads(full_user.get("passkey_credentials") or "[]")
+        if not existing_creds:
+            raise HTTPException(400, "No passkey registered")
+
+        cred_data = req.passkey_credential
+        raw_id = cred_data.get("rawId", cred_data.get("id", ""))
+        if isinstance(raw_id, str):
+            try:
+                raw_id_bytes = _b64url_decode(raw_id)
+            except Exception:
+                raw_id_bytes = raw_id.encode()
+        else:
+            raw_id_bytes = raw_id
+
+        matched_cred = None
+        for c in existing_creds:
+            try:
+                if _b64url_decode(c["credential_id"]) == raw_id_bytes:
+                    matched_cred = c
+                    break
+            except Exception:
+                continue
+
+        if not matched_cred:
+            raise HTTPException(401, "Credential not found")
+
+        rp_id = request.headers.get("host", "localhost").split(":")[0]
+        origin = f"{request.url.scheme}://{request.headers.get('host', 'localhost')}"
+
+        try:
+            verify_authentication_response(
+                credential=cred_data,
+                expected_challenge=expected_challenge,
+                expected_rp_id=rp_id,
+                expected_origin=origin,
+                credential_public_key=_b64url_decode(matched_cred["public_key"]),
+                credential_current_sign_count=matched_cred.get("sign_count", 0),
+            )
+        except Exception as e:
+            raise HTTPException(401, f"Passkey verification failed: {e}")
     else:
         raise HTTPException(400, "Invalid method")
 
@@ -140,3 +207,32 @@ async def admin_upgrade(req: AdminUpgradeRequest, user: dict = Depends(get_curre
         "auth_methods": methods,
     })
     return {"token": token}
+
+
+@router.post("/passkey/elevation/options")
+async def passkey_elevation_options(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Generate passkey challenge for admin elevation."""
+    full_user = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (user["id"],))
+    full_user = dict(full_user[0])
+    existing_creds = json.loads(full_user.get("passkey_credentials") or "[]")
+    if not existing_creds:
+        raise HTTPException(400, "No passkey registered")
+
+    rp_id = request.headers.get("host", "localhost").split(":")[0]
+    allow = [
+        PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
+        for c in existing_creds
+    ]
+
+    options = generate_authentication_options(
+        rp_id=rp_id,
+        allow_credentials=allow,
+        user_verification=UserVerificationRequirement.PREFERRED,
+    )
+
+    _elevation_challenges[f"elevate:{user['id']}"] = options.challenge
+    return json.loads(options_to_json(options))

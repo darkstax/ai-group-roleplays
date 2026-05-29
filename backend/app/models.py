@@ -41,6 +41,7 @@ class AdminUpgradeRequest(BaseModel):
     method: str  # "totp" | "passkey" | "password"
     code: Optional[str] = None
     password: Optional[str] = None
+    passkey_credential: Optional[dict] = None
 
 
 # Users

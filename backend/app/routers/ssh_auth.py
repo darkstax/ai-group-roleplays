@@ -2,6 +2,7 @@
 import base64
 import json
 import secrets
+import time
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from app.deps import get_current_user
@@ -14,6 +15,7 @@ import aiosqlite
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 _ssh_challenges: dict[str, dict] = {}
+_CHALLENGE_TTL = 60  # seconds
 
 
 @router.post("/ssh/register")
@@ -67,8 +69,10 @@ async def delete_ssh_key(
 
 @router.post("/ssh/challenge")
 async def ssh_challenge(req: SSHChallengeRequest, db: aiosqlite.Connection = Depends(get_db)):
+    # Find user by fingerprint match (LIKE on JSON column avoids full-scan-per-key)
     all_users = await db.execute_fetchall(
-        "SELECT id, ssh_public_keys FROM users WHERE ssh_public_keys IS NOT NULL AND ssh_public_keys != '[]'"
+        "SELECT id, ssh_public_keys FROM users WHERE ssh_public_keys LIKE ?",
+        (f"%{req.fingerprint}%",)
     )
     target_user = None
     for u in all_users:
@@ -84,7 +88,11 @@ async def ssh_challenge(req: SSHChallengeRequest, db: aiosqlite.Connection = Dep
         raise HTTPException(404, "Key not found")
 
     nonce = secrets.token_bytes(32)
-    _ssh_challenges[req.fingerprint] = {"challenge": nonce, "user_id": target_user["id"]}
+    _ssh_challenges[req.fingerprint] = {
+        "challenge": nonce,
+        "user_id": target_user["id"],
+        "created_at": time.time(),
+    }
     return {"challenge": base64.b64encode(nonce).decode()}
 
 
@@ -93,6 +101,8 @@ async def ssh_verify(req: SSHVerifyRequest, db: aiosqlite.Connection = Depends(g
     pending = _ssh_challenges.pop(req.fingerprint, None)
     if not pending:
         raise HTTPException(400, "No pending challenge for this fingerprint")
+    if time.time() - pending["created_at"] > _CHALLENGE_TTL:
+        raise HTTPException(400, "Challenge expired")
 
     user_rows = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (pending["user_id"],))
     if not user_rows:

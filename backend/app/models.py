@@ -149,3 +149,17 @@ class SetupInitRequest(BaseModel):
     encrypted_blob: str
     salt: str
     iv: str
+
+
+# Provider model fetch
+class ModelFetchRequest(BaseModel):
+    base_url: str
+    api_key: str
+
+
+# Frontend deploy
+class FrontendStatusResponse(BaseModel):
+    file_count: int
+    total_size_mb: float
+    last_modified: Optional[str] = None
+    files: list[str] = []

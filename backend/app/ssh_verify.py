@@ -6,6 +6,7 @@ from typing import Optional
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.serialization import load_ssh_public_key
@@ -13,7 +14,7 @@ from cryptography.hazmat.primitives.serialization import load_ssh_public_key
 logger = logging.getLogger("uvicorn.error")
 
 
-def parse_ssh_public_key(key_content: str) -> Optional[object]:
+def parse_ssh_public_key(key_content: str) -> Optional[PublicKeyTypes]:
     """Parse an SSH public key string. Returns key object or None."""
     if not key_content or not key_content.strip():
         return None
@@ -55,5 +56,6 @@ def verify_ssh_signature(key_content: str, challenge: bytes, signature: bytes) -
         else:
             logger.warning("Unsupported SSH key type: %s", type(public_key).__name__)
             return False
-    except Exception:
+    except Exception as e:
+        logger.debug("Signature verification failed: %s", e)
         return False

@@ -10,7 +10,8 @@
         </div>
       </div>
 
-      <el-table :data="books" stripe v-loading="loading" empty-text="暂无世界书">
+      <!-- Desktop table -->
+      <el-table v-if="!isMobile" :data="books" stripe v-loading="loading" empty-text="暂无世界书">
         <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column prop="description" label="描述" min-width="240" show-overflow-tooltip />
         <el-table-column label="条目数" width="100" align="center">
@@ -27,6 +28,27 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <!-- Mobile card list -->
+      <div v-else class="mobile-cards" v-loading="loading">
+        <div v-for="book in books" :key="book.id" class="mobile-card">
+          <div class="mobile-card-body">
+            <div>
+              <div class="font-semibold">{{ book.name }}</div>
+              <div class="text-xs" style="color:var(--theme-text-muted)">{{ book.description || '' }}</div>
+              <div class="text-xs mt-1">
+                <el-tag size="small" type="info">{{ book.entry_count ?? 0 }} 条目</el-tag>
+              </div>
+            </div>
+          </div>
+          <div class="mobile-card-actions">
+            <el-button size="small" @click="openBook(book.id)">编辑</el-button>
+            <el-button size="small" @click="exportBook(book.id)">导出</el-button>
+            <el-button size="small" type="danger" @click="deleteBook(book)">删除</el-button>
+          </div>
+        </div>
+        <el-empty v-if="books.length === 0" description="暂无世界书" />
+      </div>
 
       <!-- hidden file input for import -->
       <input
@@ -234,6 +256,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useResponsive } from '../composables/useResponsive'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Search } from '@element-plus/icons-vue'
 import type { InputInstance } from 'element-plus'
@@ -271,6 +294,7 @@ interface WorldBookDetail {
 // ─── Composables ─────────────────────────────────────────
 
 const { request } = useApi()
+const { isMobile } = useResponsive()
 
 // ─── List state ──────────────────────────────────────────
 
@@ -672,4 +696,9 @@ function injectPositionLabel(pos: number): string {
   min-height: 48px;
   padding: 4px 0;
 }
+
+.mobile-cards { display:flex; flex-direction:column; gap:8px; }
+.mobile-card { background:var(--theme-card-bg); border:1px solid var(--theme-border); border-radius:8px; padding:12px; }
+.mobile-card-body { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.mobile-card-actions { display:flex; gap:8px; }
 </style>

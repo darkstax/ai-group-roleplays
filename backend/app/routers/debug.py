@@ -6,14 +6,21 @@ import json
 import ast
 import io
 import sys
+import os
 import time
 import asyncio
 import logging
+import shutil
+import tarfile
+import tempfile
 import traceback
+from pathlib import Path
 from contextlib import redirect_stdout, redirect_stderr
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, UploadFile, File, Query
 from app.deps import require_admin_elevated
 from app.database import get_db
+from app.models import FrontendStatusResponse
 import aiosqlite
 
 logger = logging.getLogger("uvicorn.error")
@@ -23,6 +30,8 @@ router = APIRouter()
 
 @router.get("/data/characters")
 async def debug_characters(admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    """List all characters with plaintext card_text (cross-user debug access)."""
+    logger.warning("Admin %s accessing debug /data/characters (all users)", admin.get("id"))
     rows = await db.execute_fetchall(
         "SELECT id, user_id, name, card_text, model, temperature, avatar_url, created_at FROM characters"
     )
@@ -30,6 +39,8 @@ async def debug_characters(admin: dict = Depends(require_admin_elevated), db: ai
 
 @router.get("/data/worldbooks")
 async def debug_worldbooks(admin: dict = Depends(require_admin_elevated), db: aiosqlite.Connection = Depends(get_db)):
+    """List all world books with plaintext entries_json (cross-user debug access)."""
+    logger.warning("Admin %s accessing debug /data/worldbooks (all users)", admin.get("id"))
     rows = await db.execute_fetchall("SELECT id, user_id, name, description, entries_json FROM world_books")
     return [dict(r) for r in rows]
 
@@ -65,8 +76,23 @@ async def debug_state(admin: dict = Depends(require_admin_elevated), db: aiosqli
 
 # --- WebSocket: Interactive terminal ---
 
-_DANGER_NAMES = {"os", "subprocess", "sys", "shutil", "socket", "importlib"}
-_DANGER_FUNCS = {"system", "popen", "exec", "eval", "compile", "__import__", "open"}
+_DANGER_NAMES = {"os", "subprocess", "sys", "shutil", "socket", "importlib", "ctypes", "builtins", "pickle", "tempfile"}
+_DANGER_FUNCS = {"system", "popen", "exec", "eval", "compile", "__import__", "open", "unlink", "rmdir"}
+
+# Strictly limited builtins for eval/exec context — prevents __builtins__ subscript bypass
+_SAFE_BUILTINS = {
+    "print": print, "len": len, "range": range, "int": int, "str": str,
+    "float": float, "bool": bool, "list": list, "dict": dict, "set": set,
+    "tuple": tuple, "enumerate": enumerate, "zip": zip, "map": map,
+    "filter": filter, "sorted": sorted, "reversed": reversed, "sum": sum,
+    "min": min, "max": max, "abs": abs, "round": round, "pow": pow,
+    "type": type, "isinstance": isinstance, "hasattr": hasattr, "getattr": getattr,
+    "dir": dir, "vars": vars, "repr": repr, "callable": callable,
+    "bytes": bytes, "bytearray": bytearray, "chr": chr, "ord": ord, "hex": hex,
+    "True": True, "False": False, "None": None, "Exception": Exception,
+    "json": json, "time": time, "base64": __import__("base64"),
+    "__name__": "__main__",
+}
 
 def _check_code_safety(code: str) -> str | None:
     try:
@@ -74,6 +100,7 @@ def _check_code_safety(code: str) -> str | None:
     except SyntaxError as e:
         return f"Syntax error: {e}"
     for node in ast.walk(tree):
+        # Block imports of dangerous modules
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] in _DANGER_NAMES:
@@ -81,16 +108,21 @@ def _check_code_safety(code: str) -> str | None:
         elif isinstance(node, ast.ImportFrom):
             if node.module and node.module.split(".")[0] in _DANGER_NAMES:
                 return f"Blocked: import from '{node.module.split('.')[0]}' module"
+        # Block calls to dangerous functions
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _DANGER_FUNCS:
                 return f"Blocked: call to '{node.func.id}'"
             elif isinstance(node.func, ast.Attribute) and node.func.attr in _DANGER_FUNCS:
                 return f"Blocked: call to '.{node.func.attr}'"
+        # Block subscript access to __builtins__ (bypass vector: __builtins__["__import__"])
+        elif isinstance(node, ast.Subscript):
+            if isinstance(node.value, ast.Name) and node.value.id == "__builtins__":
+                return "Blocked: access to __builtins__ via subscript"
     return None
 
 def _execute_python(code: str, local_vars: dict) -> tuple[str, bool]:
     try:
-        result = eval(code, {"__builtins__": __builtins__}, local_vars)
+        result = eval(code, {"__builtins__": _SAFE_BUILTINS}, local_vars)
         return str(result), False
     except SyntaxError:
         pass
@@ -98,7 +130,7 @@ def _execute_python(code: str, local_vars: dict) -> tuple[str, bool]:
     stderr_buf = io.StringIO()
     try:
         with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
-            exec(code, {"__builtins__": __builtins__}, local_vars)
+            exec(code, {"__builtins__": _SAFE_BUILTINS}, local_vars)
         output = stdout_buf.getvalue()
         err = stderr_buf.getvalue()
         if err:
@@ -223,3 +255,120 @@ async def _handle_command(websocket: WebSocket, db: aiosqlite.Connection, code: 
             await websocket.send_json({"type": "output", "text": "\n".join(lines)})
     else:
         await websocket.send_json({"type": "error", "text": f"Unknown command: {cmd}. Type /help"})
+
+
+# --- Frontend hot-deploy ---
+
+def _get_frontend_dist() -> Path:
+    override = os.environ.get("FRONTEND_DIST")
+    if override:
+        return Path(override)
+    return Path(__file__).parent.parent / "frontend" / "dist"
+
+
+def _validate_dist_path(dist_dir: Path, subpath: str) -> Path:
+    resolved = (dist_dir / subpath).resolve()
+    if not str(resolved).startswith(str(dist_dir.resolve())):
+        raise HTTPException(400, "Path traversal denied")
+    if ".." in subpath.replace("\\", "/").split("/"):
+        raise HTTPException(400, "Path traversal denied")
+    return resolved
+
+
+@router.get("/frontend/status")
+async def frontend_status(admin: dict = Depends(require_admin_elevated)):
+    dist_dir = _get_frontend_dist()
+    if not dist_dir.exists():
+        return FrontendStatusResponse(file_count=0, total_size_mb=0, files=[])
+
+    files = []
+    total_size = 0
+    newest_mtime = 0
+    for f in sorted(dist_dir.rglob("*")):
+        if f.is_file():
+            rel = str(f.relative_to(dist_dir)).replace("\\", "/")
+            files.append(rel)
+            st = f.stat()
+            total_size += st.st_size
+            if st.st_mtime > newest_mtime:
+                newest_mtime = st.st_mtime
+
+    last_modified = datetime.fromtimestamp(newest_mtime, tz=timezone.utc).isoformat() if files else None
+    logger.warning("Admin %s checking frontend status: %d files, %.2f MB", admin.get("id"), len(files), total_size / 1e6)
+
+    return FrontendStatusResponse(
+        file_count=len(files), total_size_mb=round(total_size / 1e6, 2),
+        last_modified=last_modified, files=files,
+    )
+
+
+@router.put("/frontend/file")
+async def frontend_put_file(
+    request: Request,
+    path: str = Query(..., description="Relative path within frontend/dist"),
+    admin: dict = Depends(require_admin_elevated),
+):
+    dist_dir = _get_frontend_dist()
+    target = _validate_dist_path(dist_dir, path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    body = await request.body()
+    if len(body) > 10 * 1024 * 1024:
+        raise HTTPException(400, "File too large (max 10 MB)")
+
+    target.write_bytes(body)
+    logger.warning("Admin %s uploaded frontend file %s (%d bytes)", admin.get("id"), path, len(body))
+    return {"ok": True, "path": path, "size": len(body)}
+
+
+@router.put("/frontend/upload")
+async def frontend_upload(
+    file: UploadFile = File(...),
+    admin: dict = Depends(require_admin_elevated),
+):
+    if not file.filename or not file.filename.endswith((".tar.gz", ".tgz")):
+        raise HTTPException(400, "Expected .tar.gz or .tgz file")
+
+    dist_dir = _get_frontend_dist()
+    bak_dir = dist_dir.parent / "dist.bak"
+
+    content = await file.read()
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(400, "Archive too large (max 50 MB)")
+
+    with tempfile.NamedTemporaryFile(suffix=".tar.gz", delete=False) as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+
+    try:
+        with tarfile.open(tmp_path, "r:gz") as tar:
+            file_count = 0
+            for member in tar.getmembers():
+                if member.name.startswith("/") or ".." in member.name:
+                    raise HTTPException(400, f"Unsafe path in archive: {member.name}")
+                file_count += 1
+                if file_count > 200:
+                    raise HTTPException(400, "Too many files in archive (max 200)")
+
+            if dist_dir.exists():
+                if bak_dir.exists():
+                    shutil.rmtree(bak_dir)
+                shutil.move(str(dist_dir), str(bak_dir))
+
+            dist_dir.mkdir(parents=True, exist_ok=True)
+            tar.extractall(str(dist_dir))
+
+        if not (dist_dir / "index.html").exists():
+            if bak_dir.exists():
+                if dist_dir.exists():
+                    shutil.rmtree(str(dist_dir))
+                shutil.move(str(bak_dir), str(dist_dir))
+            raise HTTPException(400, "Archive must contain index.html at root")
+
+        logger.warning("Admin %s deployed frontend: %d files (%.1f MB)", admin.get("id"), file_count, len(content) / 1e6)
+        return {"ok": True, "file_count": file_count, "size_mb": round(len(content) / 1e6, 2)}
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except Exception:
+            pass

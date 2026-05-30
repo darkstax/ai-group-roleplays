@@ -1,5 +1,6 @@
 <template>
-  <el-container class="h-screen">
+  <!-- ========== Desktop Sidebar Mode ========== -->
+  <el-container v-if="navMode === 'sidebar'" class="h-screen">
     <!-- Sidebar -->
     <el-aside
       :width="collapsed ? '48px' : '220px'"
@@ -80,22 +81,60 @@
       </el-main>
     </el-container>
   </el-container>
+
+  <!-- ========== Mobile TabBar Mode (touch devices) ========== -->
+  <div v-else-if="navMode === 'tabbar'" class="mobile-shell">
+    <main class="mobile-main">
+      <router-view />
+    </main>
+    <MobileTabBar />
+  </div>
+
+  <!-- ========== Mobile Drawer Mode (narrow desktop, no touch) ========== -->
+  <div v-else-if="navMode === 'drawer'" class="mobile-shell">
+    <header class="mobile-header">
+      <el-button :icon="Menu" text @click="drawerOpen = true" />
+      <span class="text-sm font-medium flex-1">{{ $route.meta.title || 'AI Group RP' }}</span>
+      <el-tooltip :content="theme === 'dark' ? '切换到亮色模式' : '切换到暗色模式'">
+        <el-button :icon="theme === 'dark' ? Sunny : Moon" circle size="small" text @click="toggleTheme" />
+      </el-tooltip>
+      <el-dropdown @command="handleCommand">
+        <span class="cursor-pointer text-sm">{{ auth.isAdmin ? '管理员' : '用户' }} ▼</span>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="account">个人设置</el-dropdown-item>
+            <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </header>
+    <main class="mobile-main">
+      <router-view />
+    </main>
+    <MobileDrawer v-model="drawerOpen" />
+  </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useTheme } from '../composables/useTheme'
 import { useSidebar } from '../composables/useSidebar'
+import { useResponsive } from '../composables/useResponsive'
+import MobileTabBar from './MobileTabBar.vue'
+import MobileDrawer from './MobileDrawer.vue'
 import {
   House, ChatDotRound, Collection, Connection, Setting,
-  DArrowLeft, DArrowRight, Sunny, Moon
+  DArrowLeft, DArrowRight, Sunny, Moon, Menu
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const auth = useAuthStore()
 const { theme, toggleTheme } = useTheme()
 const { collapsed, toggleSidebar } = useSidebar()
+const { navMode } = useResponsive()
+const drawerOpen = ref(false)
 
 function handleCommand(cmd: string) {
   if (cmd === 'logout') {
@@ -108,6 +147,7 @@ function handleCommand(cmd: string) {
 </script>
 
 <style scoped>
+/* ===== Desktop Sidebar ===== */
 .sidebar-container {
   background: var(--theme-sidebar-bg);
   border-right: 1px solid var(--theme-border);
@@ -165,4 +205,10 @@ function handleCommand(cmd: string) {
   background: var(--theme-bg);
   color: var(--theme-text);
 }
+
+/* ===== Mobile Shell ===== */
+.mobile-shell { display:flex; flex-direction:column; height:100dvh; background:var(--theme-bg); }
+.mobile-header { display:flex; align-items:center; gap:8px; padding:0 12px; height:48px; background:var(--theme-header-bg); border-bottom:1px solid var(--theme-border); color:var(--theme-text); flex-shrink:0; }
+.mobile-main { flex:1; overflow-y:auto; padding:12px; }
+.mobile-shell .mobile-main { padding-bottom:68px; }
 </style>

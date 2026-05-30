@@ -2,7 +2,8 @@
   <div>
     <h2 class="text-xl font-bold mb-4">用户管理</h2>
 
-    <el-table :data="users" stripe v-loading="loading">
+    <!-- Desktop table -->
+    <el-table v-if="!isMobile" :data="users" stripe v-loading="loading">
       <el-table-column prop="id" label="ID" width="60" />
       <el-table-column prop="username" label="用户名" min-width="120" />
       <el-table-column label="角色" min-width="80">
@@ -25,6 +26,28 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- Mobile card list -->
+    <div v-else class="mobile-cards" v-loading="loading">
+      <div v-for="user in users" :key="user.id" class="mobile-card">
+        <div class="mobile-card-body">
+          <div>
+            <div class="font-semibold">{{ user.username }}</div>
+            <div class="mt-1">
+              <el-tag :type="user.role === 'admin' ? 'danger' : 'primary'" size="small">{{ user.role }}</el-tag>
+              <el-icon v-if="user.totp_enabled" class="ml-2" color="#67c23a" :size="14"><CircleCheckFilled /></el-icon>
+            </div>
+            <div class="text-xs mt-1" style="color:var(--theme-text-muted)">
+              {{ new Date(user.created_at).toLocaleString('zh-CN') }}
+            </div>
+          </div>
+        </div>
+        <div class="mobile-card-actions">
+          <el-button size="small" @click="generateRecovery(user.id)">恢复密钥</el-button>
+        </div>
+      </div>
+      <el-empty v-if="users.length === 0" description="暂无用户" />
+    </div>
 
     <!-- Recovery key dialog -->
     <el-dialog v-model="showRecovery" title="恢复密钥" width="480">
@@ -66,12 +89,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useResponsive } from '../composables/useResponsive'
 import { useAuthStore } from '../stores/auth'
 import { loginWithPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled, CircleClose } from '@element-plus/icons-vue'
 
 const { request } = useApi()
+const { isMobile } = useResponsive()
 const auth = useAuthStore()
 
 const users = ref<any[]>([])
@@ -162,3 +187,10 @@ function copyKey() {
   navigator.clipboard.writeText(recoveryKey.value).then(() => ElMessage.success('已复制'))
 }
 </script>
+
+<style scoped>
+.mobile-cards { display:flex; flex-direction:column; gap:8px; }
+.mobile-card { background:var(--theme-card-bg); border:1px solid var(--theme-border); border-radius:8px; padding:12px; }
+.mobile-card-body { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.mobile-card-actions { display:flex; gap:8px; }
+</style>

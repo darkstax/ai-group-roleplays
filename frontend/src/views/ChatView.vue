@@ -1,7 +1,7 @@
 <template>
-  <div class="flex flex-col h-[calc(100vh-120px)]">
-    <!-- Header -->
-    <div class="flex items-center justify-between mb-4">
+  <div :class="isMobile ? 'mobile-chat-container' : 'flex flex-col h-[calc(100vh-120px)]'">
+    <!-- Desktop Header -->
+    <div v-if="!isMobile" class="flex items-center justify-between mb-4">
       <h2 class="text-xl font-bold">{{ roomName }}</h2>
       <div class="flex gap-2 items-center">
         <el-select v-model="selectedProviderId" size="small" style="width: 140px" placeholder="选择服务商">
@@ -21,6 +21,35 @@
         <el-button size="small" @click="$router.push(`/rooms/${roomId}/settings`)">设置</el-button>
         <el-tag :type="autoRelay ? 'success' : 'info'">{{ autoRelay ? '自动接力' : '手动模式' }}</el-tag>
       </div>
+    </div>
+
+    <!-- Mobile Header -->
+    <div v-else class="mobile-chat-header">
+      <el-button :icon="ArrowLeft" text @click="$router.push('/rooms')" />
+      <span class="font-semibold truncate flex-1">{{ roomName }}</span>
+      <el-popover v-model:visible="showMoreMenu" placement="bottom-end" :width="200" trigger="click">
+        <template #reference><el-button :icon="MoreFilled" text /></template>
+        <div class="more-menu">
+          <div class="more-menu-item">
+            <span class="text-xs" style="color:var(--theme-text-muted)">服务商</span>
+            <el-select v-model="selectedProviderId" size="small" style="width:140px">
+              <el-option v-for="p in allProviders" :key="p.id" :value="p.id" :label="p.name" />
+            </el-select>
+          </div>
+          <div class="more-menu-item">
+            <span class="text-xs" style="color:var(--theme-text-muted)">思维模式</span>
+            <el-switch v-model="thinkingMode" size="small" />
+          </div>
+          <div class="more-menu-item" v-if="thinkingMode">
+            <span class="text-xs" style="color:var(--theme-text-muted)">思维等级</span>
+            <el-select v-model="thinkingLevel" size="small" style="width:90px">
+              <el-option v-for="opt in thinkingOptions" :key="opt.value" :value="opt.value" :label="opt.label" />
+            </el-select>
+          </div>
+          <el-divider style="margin:8px 0" />
+          <el-button size="small" @click="$router.push(`/rooms/${roomId}/settings`); showMoreMenu = false">房间设置</el-button>
+        </div>
+      </el-popover>
     </div>
 
     <!-- Chat area -->
@@ -64,15 +93,18 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
+import { useResponsive } from '../composables/useResponsive'
 import { useCryptoStore } from '../stores/crypto'
 import { useAuthStore } from '../stores/auth'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ChatBubble from '../components/ChatBubble.vue'
+import { ArrowLeft, MoreFilled } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const { request } = useApi()
 const crypto = useCryptoStore()
 const auth = useAuthStore()
+const { isMobile } = useResponsive()
 const roomId = route.params.id as string
 const roomName = ref('')
 const messages = ref<any[]>([])
@@ -116,6 +148,8 @@ let roomConfig: any = null
 let characterCardsMap: Record<string, any> = {}
 let msgKeyCounter = 0
 let abortController: AbortController | null = null
+
+const showMoreMenu = ref(false)
 
 const isDeepseekV4 = computed(() => defaultModel.value.includes('deepseek-v4'))
 
@@ -461,4 +495,10 @@ onUnmounted(() => {
   border: 1px solid var(--theme-border);
   margin-bottom: 16px;
 }
+
+.mobile-chat-container { display:flex; flex-direction:column; height:calc(100dvh - 104px); }
+.mobile-chat-header { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+
+.more-menu { display:flex; flex-direction:column; gap:8px; }
+.more-menu-item { display:flex; align-items:center; justify-content:space-between; }
 </style>

@@ -5,7 +5,8 @@
       <el-button type="primary" @click="showGenerate = true">生成邀请码</el-button>
     </div>
 
-    <el-table :data="invites" stripe v-loading="loading">
+    <!-- Desktop table -->
+    <el-table v-if="!isMobile" :data="invites" stripe v-loading="loading">
       <el-table-column prop="code" label="邀请码" min-width="220">
         <template #default="{ row }">
           <el-text class="cursor-pointer" @click="copyCode(row.code)">{{ row.code }}</el-text>
@@ -27,6 +28,25 @@
         <template #default="{ row }">{{ formatTime(row.expires_at) }}</template>
       </el-table-column>
     </el-table>
+
+    <!-- Mobile card list -->
+    <div v-else class="mobile-cards" v-loading="loading">
+      <div v-for="invite in invites" :key="invite.code" class="mobile-card">
+        <div class="mobile-card-body" style="flex-wrap:wrap; gap:4px;">
+          <div>
+            <div class="text-sm font-mono break-all cursor-pointer" @click="copyCode(invite.code)">{{ invite.code }}</div>
+            <div class="mt-1">
+              <el-tag :type="statusType(invite)" size="small" disable-transitions>{{ statusLabel(invite) }}</el-tag>
+              <span v-if="invite.used_by_name" class="ml-2 text-xs" style="color:var(--theme-text-muted)">{{ invite.used_by_name }}</span>
+            </div>
+            <div class="text-xs mt-1" style="color:var(--theme-text-muted)">
+              {{ formatTime(invite.expires_at) }} 到期
+            </div>
+          </div>
+        </div>
+      </div>
+      <el-empty v-if="invites.length === 0" description="暂无邀请码" />
+    </div>
 
     <!-- Generate dialog -->
     <el-dialog v-model="showGenerate" title="生成邀请码" width="420">
@@ -86,12 +106,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useResponsive } from '../composables/useResponsive'
 import { useAuthStore } from '../stores/auth'
 import { loginWithPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
 const { request } = useApi()
+const { isMobile } = useResponsive()
 const auth = useAuthStore()
 
 const invites = ref<any[]>([])
@@ -199,3 +221,10 @@ function statusType(row: any) { if (row.is_used) return 'info'; if (isExpired(ro
 function statusLabel(row: any) { if (row.is_used) return '已使用'; if (isExpired(row)) return '已过期'; return '有效' }
 function formatTime(iso: string) { return iso ? new Date(iso).toLocaleString('zh-CN') : '--' }
 </script>
+
+<style scoped>
+.mobile-cards { display:flex; flex-direction:column; gap:8px; }
+.mobile-card { background:var(--theme-card-bg); border:1px solid var(--theme-border); border-radius:8px; padding:12px; }
+.mobile-card-body { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.mobile-card-actions { display:flex; gap:8px; }
+</style>

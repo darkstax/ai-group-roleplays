@@ -5,7 +5,8 @@
       <el-button type="primary" @click="openCreate">新建角色</el-button>
     </div>
 
-    <el-table :data="characters" stripe v-loading="loading">
+    <!-- Desktop table -->
+    <el-table v-if="!isMobile" :data="characters" stripe v-loading="loading">
       <el-table-column label="头像" width="70">
         <template #default="{ row }">
           <div class="avatar-cell">
@@ -35,6 +36,34 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- Mobile card list -->
+    <div v-else class="mobile-cards" v-loading="loading">
+      <div v-for="char in characters" :key="char.id" class="mobile-card">
+        <div class="mobile-card-body">
+          <div class="flex items-center gap-3">
+            <div class="avatar-cell">
+              <img
+                v-if="char.avatar_url"
+                :src="char.avatar_url"
+                class="avatar-thumb"
+                @error="($event.target as HTMLImageElement).style.display='none'"
+              />
+              <span v-else class="avatar-initial">{{ (char.name || '?')[0] }}</span>
+            </div>
+            <div>
+              <div class="font-semibold">{{ char.name }}</div>
+              <div class="text-xs" style="color:var(--theme-text-muted)">{{ char.model || '跟随房间默认' }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="mobile-card-actions">
+          <el-button size="small" @click="openEdit(char)">编辑</el-button>
+          <el-button size="small" type="danger" @click="deleteCharacter(char)">删除</el-button>
+        </div>
+      </div>
+      <el-empty v-if="characters.length === 0" description="暂无角色卡" />
+    </div>
 
     <!-- Create Dialog -->
     <el-dialog v-model="showCreate" title="新建角色" width="700px" destroy-on-close>
@@ -162,6 +191,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useResponsive } from '../composables/useResponsive'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 
@@ -177,6 +207,7 @@ interface Character {
 }
 
 const { request } = useApi()
+const { isMobile } = useResponsive()
 
 const characters = ref<Character[]>([])
 const loading = ref(false)
@@ -384,4 +415,9 @@ function onFileSelected(event: Event) {
   font-size: 18px;
   font-weight: 600;
 }
+
+.mobile-cards { display:flex; flex-direction:column; gap:8px; }
+.mobile-card { background:var(--theme-card-bg); border:1px solid var(--theme-border); border-radius:8px; padding:12px; }
+.mobile-card-body { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.mobile-card-actions { display:flex; gap:8px; }
 </style>

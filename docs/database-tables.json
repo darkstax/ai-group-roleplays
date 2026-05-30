@@ -1,0 +1,30 @@
+{
+  "source": "CLAUDE.md → 数据库表",
+  "migration": "database.py _migrate_columns() 用 ALTER TABLE ADD COLUMN 做增量迁移，新列带默认值",
+  "tables": {
+    "users": {
+      "keyFields": "encrypted_blob, salt, iv, totp_secret, totp_enabled, passkey_credentials, passkey_enabled, passkey_only_enabled, passkey_encrypted_blob_key, ssh_public_keys, encrypted_recovery_key",
+      "note": "用户数据全加密，认证多要素。password_hash 可选（passkey-only 用户无密码）"
+    },
+    "invite_codes": {
+      "keyFields": "code, is_used, used_by, expires_at",
+      "note": "一次性邀请码，used_by 关联 users.id"
+    },
+    "rooms": {
+      "keyFields": "user_id, name, encrypted_config, config_iv",
+      "note": "房间名明文（列表展示用），配置密文存储"
+    },
+    "messages": {
+      "keyFields": "room_id, role, speaker, content, iv",
+      "note": "内容密文，speaker 明文（角色名），有 idx_messages_room_id 索引"
+    },
+    "characters": {
+      "keyFields": "user_id, name, card_text, model, temperature, avatar_url",
+      "note": "角色卡明文存储（服务端可读）"
+    },
+    "world_books": {
+      "keyFields": "user_id, name, description, entries_json",
+      "note": "entries_json 存储 JSON 字符串，读取时 json.loads()"
+    }
+  }
+}

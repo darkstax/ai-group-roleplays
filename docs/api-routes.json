@@ -1,0 +1,137 @@
+{
+  "source": "CLAUDE.md → API 路由总览",
+  "routes": [
+    {
+      "prefix": "/api/setup",
+      "file": "routers/setup.py",
+      "endpoints": [
+        { "method": "GET", "path": "/status", "desc": "检查管理员是否已创建" },
+        { "method": "POST", "path": "/init", "desc": "首次创建管理员（需一次性 setup token）" }
+      ]
+    },
+    {
+      "prefix": "/api/auth",
+      "file": "routers/auth.py",
+      "endpoints": [
+        { "method": "POST", "path": "/register", "desc": "邀请码注册" },
+        { "method": "POST", "path": "/login", "desc": "密码登录" },
+        { "method": "POST", "path": "/login/totp", "desc": "TOTP 登录" },
+        { "method": "POST", "path": "/totp/setup", "desc": "验证并启用 TOTP" },
+        { "method": "GET", "path": "/totp/uri", "desc": "生成 TOTP secret + URI" },
+        { "method": "POST", "path": "/admin/upgrade", "desc": "管理员二次认证升级" },
+        { "method": "POST", "path": "/recovery", "desc": "自助恢复密钥重置" }
+      ]
+    },
+    {
+      "prefix": "/api/auth",
+      "file": "routers/passkey.py",
+      "endpoints": [
+        { "method": "POST", "path": "/passkey/register/options", "desc": "生成 WebAuthn 注册选项" },
+        { "method": "POST", "path": "/passkey/register/verify", "desc": "验证注册响应，存储 credential" },
+        { "method": "POST", "path": "/passkey/login/options", "desc": "生成认证选项（含 usernameless）" },
+        { "method": "POST", "path": "/passkey/login/verify", "desc": "验证认证响应 → JWT" },
+        { "method": "POST", "path": "/passkey-only/enable", "desc": "启用 passkey-only 登录" },
+        { "method": "POST", "path": "/passkey-only/disable", "desc": "禁用 passkey-only 登录" }
+      ]
+    },
+    {
+      "prefix": "/api/auth",
+      "file": "routers/ssh_auth.py",
+      "endpoints": [
+        { "method": "POST", "path": "/ssh/register", "desc": "注册 SSH 公钥（admin only）" },
+        { "method": "GET", "path": "/ssh/keys", "desc": "列出 SSH 密钥" },
+        { "method": "DELETE", "path": "/ssh/keys/{fp}", "desc": "按指纹删除密钥" },
+        { "method": "POST", "path": "/ssh/challenge", "desc": "请求 challenge nonce" },
+        { "method": "POST", "path": "/ssh/verify", "desc": "验证签名 → elevated admin JWT" }
+      ]
+    },
+    {
+      "prefix": "/api/users",
+      "file": "routers/users.py",
+      "endpoints": [
+        { "method": "GET", "path": "/me", "desc": "用户信息" },
+        { "method": "GET", "path": "/me/blob", "desc": "获取加密 blob" },
+        { "method": "PUT", "path": "/me/blob", "desc": "更新加密 blob" },
+        { "method": "POST", "path": "/me/change-password", "desc": "修改密码" }
+      ]
+    },
+    {
+      "prefix": "/api/rooms",
+      "file": "routers/rooms.py",
+      "endpoints": [
+        { "method": "GET", "path": "/", "desc": "房间列表" },
+        { "method": "POST", "path": "/", "desc": "创建房间" },
+        { "method": "GET", "path": "/{id}", "desc": "获取房间" },
+        { "method": "PUT", "path": "/{id}", "desc": "更新房间" },
+        { "method": "DELETE", "path": "/{id}", "desc": "删除房间（级联删消息）" },
+        { "method": "GET", "path": "/{id}/messages", "desc": "房间消息列表" },
+        { "method": "POST", "path": "/{id}/messages", "desc": "创建消息（密文）" }
+      ]
+    },
+    {
+      "prefix": "/api/rooms",
+      "file": "routers/relay.py",
+      "endpoints": [
+        { "method": "POST", "path": "/{id}/relay", "desc": "接力引擎 SSE 端点（流式）" },
+        { "method": "DELETE", "path": "/{id}/messages/{msg_id}", "desc": "删除指定消息及之后所有消息" }
+      ]
+    },
+    {
+      "prefix": "/api/providers",
+      "file": "routers/providers.py",
+      "endpoints": [
+        { "method": "GET", "path": "/", "desc": "列出提供商（含缓存模型）" },
+        { "method": "POST", "path": "/models", "desc": "从 API 获取模型列表并缓存" }
+      ]
+    },
+    {
+      "prefix": "/api/characters",
+      "file": "routers/characters.py",
+      "endpoints": [
+        { "method": "GET", "path": "/", "desc": "角色卡列表（不含 card_text）" },
+        { "method": "POST", "path": "/", "desc": "创建角色" },
+        { "method": "GET", "path": "/{id}", "desc": "获取角色（含 card_text）" },
+        { "method": "PUT", "path": "/{id}", "desc": "更新角色" },
+        { "method": "DELETE", "path": "/{id}", "desc": "删除角色" }
+      ]
+    },
+    {
+      "prefix": "/api/worldbooks",
+      "file": "routers/worldbooks.py",
+      "endpoints": [
+        { "method": "GET", "path": "/", "desc": "世界书列表" },
+        { "method": "POST", "path": "/", "desc": "创建世界书" },
+        { "method": "GET", "path": "/{id}", "desc": "获取世界书（含 entries）" },
+        { "method": "PUT", "path": "/{id}", "desc": "更新世界书" },
+        { "method": "DELETE", "path": "/{id}", "desc": "删除世界书" },
+        { "method": "POST", "path": "/import", "desc": "导入 Quill 格式世界书" }
+      ]
+    },
+    {
+      "prefix": "/api/admin",
+      "file": "routers/admin.py",
+      "auth": "require_admin_elevated",
+      "endpoints": [
+        { "method": "POST", "path": "/invites", "desc": "创建邀请码" },
+        { "method": "GET", "path": "/invites", "desc": "邀请码列表" },
+        { "method": "GET", "path": "/users", "desc": "用户列表" },
+        { "method": "POST", "path": "/users/{id}/recovery-key", "desc": "生成恢复密钥" },
+        { "method": "POST", "path": "/users/{id}/reset-with-recovery", "desc": "恢复密钥重置密码" }
+      ]
+    },
+    {
+      "prefix": "/api/debug",
+      "file": "routers/debug.py",
+      "auth": "require_admin_elevated",
+      "endpoints": [
+        { "method": "GET", "path": "/data/characters", "desc": "所有角色明文" },
+        { "method": "GET", "path": "/data/worldbooks", "desc": "所有世界书明文" },
+        { "method": "GET", "path": "/data/rooms", "desc": "所有房间" },
+        { "method": "GET", "path": "/data/rooms/{id}/messages", "desc": "房间消息" },
+        { "method": "GET", "path": "/data/users", "desc": "所有用户" },
+        { "method": "GET", "path": "/data/state", "desc": "系统状态" },
+        { "method": "WS", "path": "/terminal", "desc": "交互终端" }
+      ]
+    }
+  ]
+}

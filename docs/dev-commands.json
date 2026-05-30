@@ -1,0 +1,46 @@
+{
+  "source": "CLAUDE.md → 开发命令",
+  "backend": {
+    "install": "cd backend && pip install -r requirements.txt",
+    "devServer": "cd backend && uvicorn app.main:app --reload --port 8000",
+    "testAll": "cd backend && python -m pytest tests/ -v",
+    "testSingle": "cd backend && python -m pytest tests/test_crypto.py -v"
+  },
+  "frontend": {
+    "install": "cd frontend && npm install",
+    "devServer": "cd frontend && npm run dev",
+    "devNote": "自动代理 /api → localhost:8000",
+    "build": "cd frontend && npm run build",
+    "buildNote": "vue-tsc -b (类型检查) + vite build",
+    "preview": "cd frontend && npm run preview"
+  },
+  "frontendDeploy": {
+    "description": "前端热更新（修改仅前端时使用，避免 Docker 重建）",
+    "steps": [
+      "cd frontend && npm run build",
+      "cd .. && python tools/frontend_deploy.py deploy --dist ./frontend/dist"
+    ],
+    "singleFile": "python tools/frontend_deploy.py put assets/index-abc123.css",
+    "status": "python tools/frontend_deploy.py status",
+    "env": {
+      "SSH_KEY_PATH": "SSH 私钥路径（默认 ~/.ssh/id_ed25519）",
+      "SSH_SERVER": "服务器地址（默认 https://chat.stxload.icu）",
+      "SSH_KEY_PASSWORD": "私钥密码（加密私钥时使用）"
+    },
+    "fallback": "scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/"
+  },
+  "docker": {
+    "description": "仅后端或全栈修改时使用",
+    "normalBuild": "docker compose build && docker compose up -d",
+    "note": "前端层走缓存",
+    "noCacheBuild": "docker compose build --no-cache && docker compose up -d",
+    "note2": "全栈大改",
+    "logs": "docker logs ai-group-chat",
+    "oneClick": "bash build.sh",
+    "note3": "仅首次或重大变更",
+    "deployToServer": [
+      "docker save ai_group_roleplays-ai-group-chat:latest | ssh root@106.52.167.137 docker load",
+      "ssh root@106.52.167.137 'cd /dockerData/ai-group-chat && docker compose down && docker compose up -d'"
+    ]
+  }
+}

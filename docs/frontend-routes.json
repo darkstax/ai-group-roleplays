@@ -1,0 +1,22 @@
+{
+  "source": "CLAUDE.md → 前端路由",
+  "routes": [
+    { "path": "/login",               "page": "LoginView",         "permission": "公开" },
+    { "path": "/register",            "page": "RegisterView",      "permission": "公开（需邀请码）" },
+    { "path": "/setup",               "page": "SetupView",         "permission": "公开（一次性 token）" },
+    { "path": "/",                     "page": "DashboardView",     "permission": "登录后" },
+    { "path": "/rooms",               "page": "RoomsView",         "permission": "登录后" },
+    { "path": "/rooms/:id",           "page": "ChatView",          "permission": "登录后" },
+    { "path": "/rooms/:id/settings",  "page": "RoomSettingsView",  "permission": "登录后" },
+    { "path": "/library/characters",  "page": "CharactersView",    "permission": "登录后" },
+    { "path": "/library/worldbooks",  "page": "WorldBooksView",    "permission": "登录后" },
+    { "path": "/providers",           "page": "ProvidersView",     "permission": "登录后" },
+    { "path": "/settings/account",    "page": "AccountView",       "permission": "登录后" },
+    { "path": "/admin/invites",       "page": "AdminInvitesView",  "permission": "管理员（已升级）" },
+    { "path": "/admin/users",         "page": "AdminUsersView",    "permission": "管理员（已升级）" }
+  ],
+  "guards": {
+    "router": "frontend/src/router/index.ts",
+    "beforeEach": "检查 token + derived_key 完整性，缺失 → /login。meta.requireAdmin → 检查 isAdmin"
+  }
+}

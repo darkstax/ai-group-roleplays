@@ -1,0 +1,115 @@
+<h2>选择 UI 风格方向</h2>
+<p class="subtitle">当前项目使用 Element Plus + Tailwind CSS，Slate/蓝色管理面板风格。你想往哪个方向更新？</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="background: linear-gradient(135deg, #0f172a, #1e293b); padding: 24px; min-height: 200px;">
+      <div style="display:flex;gap:12px;height:100%">
+        <div style="width:56px;background:#1e293b;border-radius:8px;padding:8px 0;display:flex;flex-direction:column;gap:6px;align-items:center">
+          <div style="width:28px;height:28px;border-radius:6px;background:#3b82f6"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#334155"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#334155"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#334155"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+          <div style="height:28px;background:#1e293b;border-radius:6px"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1">
+            <div style="background:#1e293b;border-radius:8px;padding:12px">
+              <div style="height:8px;width:60%;background:#334155;border-radius:4px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#0f172a;border-radius:4px"></div>
+            </div>
+            <div style="background:#1e293b;border-radius:8px;padding:12px">
+              <div style="height:8px;width:40%;background:#334155;border-radius:4px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#0f172a;border-radius:4px"></div>
+            </div>
+            <div style="background:#1e293b;border-radius:8px;grid-column:span 2;padding:12px">
+              <div style="height:8px;width:50%;background:#334155;border-radius:4px;margin-bottom:8px"></div>
+              <div style="display:flex;gap:8px">
+                <div style="height:48px;flex:1;background:#0f172a;border-radius:4px"></div>
+                <div style="height:48px;flex:1;background:#0f172a;border-radius:4px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 深色沉浸</h3>
+      <p>全站深色主题，霓虹蓝/紫色高亮。适合长时间使用、TRPG 氛围感强。聊天区域更深，角色头像和消息气泡有发光效果。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="background: #f8fafc; padding: 24px; min-height: 200px;">
+      <div style="display:flex;gap:12px;height:100%">
+        <div style="width:56px;background:white;border:1px solid #e2e8f0;border-radius:8px;padding:8px 0;display:flex;flex-direction:column;gap:6px;align-items:center">
+          <div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6)"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#e2e8f0"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#e2e8f0"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#e2e8f0"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+          <div style="height:28px;background:white;border:1px solid #e2e8f0;border-radius:8px"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1">
+            <div style="background:white;border:1px solid #e2e8f0;border-radius:12px;padding:12px">
+              <div style="height:8px;width:60%;background:#e2e8f0;border-radius:4px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#f1f5f9;border-radius:8px"></div>
+            </div>
+            <div style="background:white;border:1px solid #e2e8f0;border-radius:12px;padding:12px">
+              <div style="height:8px;width:40%;background:#e2e8f0;border-radius:4px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#f1f5f9;border-radius:8px"></div>
+            </div>
+            <div style="background:white;border:1px solid #e2e8f0;border-radius:12px;grid-column:span 2;padding:12px">
+              <div style="height:8px;width:50%;background:#e2e8f0;border-radius:4px;margin-bottom:8px"></div>
+              <div style="display:flex;gap:8px">
+                <div style="height:48px;flex:1;background:#f1f5f9;border-radius:8px"></div>
+                <div style="height:48px;flex:1;background:#f1f5f9;border-radius:8px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 简洁白净</h3>
+      <p>明亮白色底，Indigo/Violet 紫色系点缀，圆角卡片，轻阴影。清爽现代感，适合文字密集的聊天和管理页面。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="background: #fafaf9; padding: 24px; min-height: 200px;">
+      <div style="display:flex;gap:12px;height:100%">
+        <div style="width:56px;background:#292524;border-radius:8px;padding:8px 0;display:flex;flex-direction:column;gap:6px;align-items:center">
+          <div style="width:28px;height:28px;border-radius:6px;background:#d97706"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#44403c"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#44403c"></div>
+          <div style="width:20px;height:3px;border-radius:2px;background:#44403c"></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+          <div style="height:28px;background:white;border-bottom:2px solid #d97706;border-radius:0"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1">
+            <div style="background:white;border:1px solid #e7e5e4;border-radius:4px;padding:12px;border-left:3px solid #d97706">
+              <div style="height:8px;width:60%;background:#e7e5e4;border-radius:2px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#fafaf9;border-radius:2px"></div>
+            </div>
+            <div style="background:white;border:1px solid #e7e5e4;border-radius:4px;padding:12px;border-left:3px solid #059669">
+              <div style="height:8px;width:40%;background:#e7e5e4;border-radius:2px;margin-bottom:8px"></div>
+              <div style="height:32px;background:#fafaf9;border-radius:2px"></div>
+            </div>
+            <div style="background:white;border:1px solid #e7e5e4;border-radius:4px;grid-column:span 2;padding:12px">
+              <div style="height:8px;width:50%;background:#e7e5e4;border-radius:2px;margin-bottom:8px"></div>
+              <div style="display:flex;gap:8px">
+                <div style="height:48px;flex:1;background:#fafaf9;border-radius:2px;border:1px solid #e7e5e4"></div>
+                <div style="height:48px;flex:1;background:#fafaf9;border-radius:2px;border:1px solid #e7e5e4"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. 暖色复古</h3>
+      <p>Stone 暖灰底色，琥珀/翡翠双色强调，左侧彩色边框卡片，衬线感标题。有羊皮纸/TRPG 规则书的感觉。</p>
+    </div>
+  </div>
+</div>

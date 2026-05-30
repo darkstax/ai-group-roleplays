@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     salt TEXT NOT NULL,
     iv TEXT NOT NULL,
     encrypted_recovery_key TEXT,
+    ssh_public_keys TEXT DEFAULT '[]',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

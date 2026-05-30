@@ -129,6 +129,18 @@ class SelfRecoveryRequest(BaseModel):
     iv: str
 
 
+# SSH Auth
+class SSHRegisterRequest(BaseModel):
+    key_content: str  # Full SSH public key string, e.g. "ssh-ed25519 AAAA..."
+
+class SSHChallengeRequest(BaseModel):
+    fingerprint: str
+
+class SSHVerifyRequest(BaseModel):
+    fingerprint: str
+    signature: str  # base64-encoded signature
+
+
 # Setup
 class SetupInitRequest(BaseModel):
     token: str

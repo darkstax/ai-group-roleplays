@@ -35,6 +35,7 @@ async def _migrate_columns(db: aiosqlite.Connection):
         ("characters", "avatar_url", "TEXT DEFAULT ''"),
         ("users", "passkey_only_enabled", "INTEGER DEFAULT 0"),
         ("users", "passkey_encrypted_blob_key", "TEXT DEFAULT ''"),
+        ("users", "ssh_public_keys", "TEXT DEFAULT '[]'"),
     ]
     for table, column, col_type in migrations:
         try:

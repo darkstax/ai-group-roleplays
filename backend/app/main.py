@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import init_db, close_db
 from app.config import settings
-from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks, passkey, ssh_auth
+from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks, passkey, ssh_auth, debug
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -48,6 +48,7 @@ app.include_router(relay.router, prefix="/api/rooms", tags=["relay"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(characters.router, prefix="/api/characters", tags=["characters"])
 app.include_router(worldbooks.router, prefix="/api/worldbooks", tags=["worldbooks"])
+app.include_router(debug.router,     prefix="/api/debug",        tags=["debug"])
 
 # Serve Vue SPA static files
 _frontend_override = os.environ.get("FRONTEND_DIST")

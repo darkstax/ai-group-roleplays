@@ -48,6 +48,13 @@ async def _migrate_columns(db: aiosqlite.Connection):
                 logger.warning("Migration failed for %s.%s: %s", table, column, e)
 
 
+async def get_db_connection() -> aiosqlite.Connection:
+    """Get a direct database connection (for use outside FastAPI dependency injection)."""
+    db = await aiosqlite.connect(settings.database_path)
+    db.row_factory = aiosqlite.Row
+    return db
+
+
 async def close_db():
     global _db
     if _db:

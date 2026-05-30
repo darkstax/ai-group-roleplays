@@ -8,6 +8,29 @@
 
 **部署地址**：`chat.stxload.icu`（腾讯云 Lighthouse 2C/2G → EdgeOne CDN → Nginx 反代 → Docker）
 
+## 代码地图 (Codemaps)
+
+项目代码地图位于 `docs/CODEMAPS/`，每个模块一个 JS 文件，**优先使用代码地图而非全局搜索**：
+
+| 模块 | 文件 | 覆盖内容 |
+|------|------|---------|
+| 索引 | `docs/CODEMAPS/index.js` | 项目架构概览、模块导航、数据流总图 |
+| 后端核心 | `docs/CODEMAPS/backend-core.js` | main.py / config / database / deps |
+| 后端加密 | `docs/CODEMAPS/backend-crypto.js` | crypto.py / ssh_verify.py |
+| 后端模型 | `docs/CODEMAPS/backend-models.js` | Pydantic 模型 / schema.sql DDL |
+| 认证路由 | `docs/CODEMAPS/backend-routers-auth.js` | auth / passkey / ssh_auth / setup |
+| 数据路由 | `docs/CODEMAPS/backend-routers-data.js` | rooms / relay / characters / worldbooks / users |
+| 管理路由 | `docs/CODEMAPS/backend-routers-admin.js` | admin / providers / debug |
+| 业务服务 | `docs/CODEMAPS/backend-services.js` | relay_engine / ai_client / worldbook_matcher |
+| 后端测试 | `docs/CODEMAPS/backend-tests.js` | conftest + 4 个测试文件 |
+| 前端核心 | `docs/CODEMAPS/frontend-core.js` | main.ts / App.vue / router / style / vite / package |
+| 前端状态 | `docs/CODEMAPS/frontend-stores.js` | Pinia stores + composables |
+| 前端组件 | `docs/CODEMAPS/frontend-components.js` | 通用组件 + utils |
+| 前端页面 | `docs/CODEMAPS/frontend-views.js` | 全部 14 个页面组件 |
+| 基础设施 | `docs/CODEMAPS/infrastructure.js` | Docker / Nginx / 部署 / 工具脚本 |
+
+**使用方式**：修改代码时先读对应模块的 CODEMAP 文件，获取函数签名、路由端点、数据流等结构化信息，避免全文搜索。
+
 ## 强制规则
 
 ### 1. 所有开发必须通过 superpowers 技能执行

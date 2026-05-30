@@ -1,0 +1,56 @@
+{
+  "section": "SSE 流式事件",
+  "source": "CLAUDE.md → 开发注意事项 → SSE 流式事件",
+  "endpoint": "POST /api/rooms/{room_id}/relay",
+  "contentType": "text/event-stream",
+  "events": [
+    {
+      "name": "token",
+      "payload": { "speaker": "string", "delta": "string" },
+      "description": "AI 逐 token 输出的增量文本",
+      "frontendHandling": "追加到对应 speaker 的最后一条 streaming 消息，若无则新建"
+    },
+    {
+      "name": "turn_done",
+      "payload": { "speaker": "string" },
+      "description": "单个角色发言完毕",
+      "frontendHandling": "标记该 speaker 的 _streaming=false，更新状态栏"
+    },
+    {
+      "name": "round_done",
+      "payload": { "new_messages_count": "number" },
+      "description": "本轮接力全部完成",
+      "frontendHandling": "标记 relayStatus='保存中...'，触发保存所有未持久化的 AI 消息到数据库"
+    },
+    {
+      "name": "error",
+      "payload": { "speaker": "string", "error": "string" },
+      "description": "某角色出错，本轮中断",
+      "frontendHandling": "显示错误信息，不保存未完成的消息"
+    }
+  ],
+  "serverImplementation": {
+    "file": "backend/app/routers/relay.py",
+    "pattern": "asyncio.Queue → StreamingResponse → event_stream() generator",
+    "queueItems": [
+      "on_token → queue.put(('token', data))",
+      "on_turn_done → queue.put(('turn_done', data))",
+      "on_error → queue.put(('error', data))",
+      "round_done → queue.put(('round_done', data))"
+    ]
+  },
+  "frontendImplementation": {
+    "file": "frontend/src/views/ChatView.vue",
+    "method": "fetch → ReadableStream reader → TextDecoder → 按行解析 event:/data: 前缀",
+    "streamingFlag": "msg._streaming = true 期间增量追加 content"
+  },
+  "nginxRequirements": {
+    "mustHave": [
+      "proxy_buffering off",
+      "proxy_cache off",
+      "chunked_transfer_encoding off",
+      "proxy_http_version 1.1",
+      "proxy_set_header Connection ''"
+    ]
+  }
+}

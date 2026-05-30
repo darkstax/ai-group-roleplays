@@ -1,0 +1,56 @@
+{
+  "section": "测试",
+  "source": "CLAUDE.md → 开发注意事项 → 测试",
+  "framework": "pytest + pytest-asyncio",
+  "testFiles": {
+    "conftest": {
+      "file": "backend/tests/conftest.py",
+      "purpose": "创建临时 SQLite 数据库，通过 FastAPI dependency override 注入",
+      "cleanup": "测试后自动清理临时 DB"
+    },
+    "test_crypto": {
+      "file": "backend/tests/test_crypto.py",
+      "covers": [
+        "bcrypt: hash_password / verify_password",
+        "JWT: create_jwt / decode_jwt / 过期处理 / 错误 token",
+        "AES-GCM: encrypt_admin_master / decrypt_admin_master 往返",
+        "TOTP: generate / verify / URI 生成",
+        "recovery_key: generate",
+        "passkey blob key: encrypt/decrypt 往返"
+      ]
+    },
+    "test_relay_engine": {
+      "file": "backend/tests/test_relay_engine.py",
+      "covers": [
+        "execute_relay 消息构建逻辑",
+        "角色上下文隔离",
+        "@mention 覆盖 relay_order"
+      ]
+    },
+    "test_ai_client": {
+      "file": "backend/tests/test_ai_client.py",
+      "covers": [
+        "build_request_body 结构验证",
+        "thinking 模式 body 格式（Thinking字段 + temperature移除）"
+      ]
+    },
+    "test_ssh_auth": {
+      "file": "backend/tests/test_ssh_auth.py",
+      "covers": [
+        "parse_ssh_public_key: Ed25519 / RSA-2048 / 无效输入",
+        "compute_fingerprint: SHA256 格式",
+        "verify_ssh_signature: Ed25519 有效/无效签名、RSA 签名"
+      ]
+    }
+  },
+  "commands": {
+    "all": "cd backend && python -m pytest tests/ -v",
+    "single": "cd backend && python -m pytest tests/test_crypto.py -v",
+    "filter": "cd backend && python -m pytest tests/ -v -k 'passkey'"
+  },
+  "knownIssue": {
+    "problem": "FastAPI 版本兼容性问题导致 conftest 导入失败（Router.__init__() got unexpected keyword argument 'on_startup'）",
+    "workaround": "代码修改后通过前端构建 + Docker 部署验证，不能依赖本地 pytest",
+    "status": "待修复 — 升级 FastAPI 或降级依赖"
+  }
+}

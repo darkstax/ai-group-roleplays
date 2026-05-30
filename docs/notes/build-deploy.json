@@ -1,0 +1,60 @@
+{
+  "section": "构建和部署",
+  "source": "CLAUDE.md → 开发注意事项 → 构建和部署",
+  "docker": {
+    "file": "Dockerfile",
+    "stages": {
+      "frontend-build": {
+        "image": "node:20-slim",
+        "steps": ["npm ci", "npm run build"],
+        "output": "/build/dist"
+      },
+      "backend": {
+        "image": "python:3.12-slim",
+        "steps": ["pip install", "COPY backend/", "COPY --from=frontend-build /build/dist /app/frontend/dist", "mkdir data"],
+        "cmd": "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      }
+    }
+  },
+  "nginx": {
+    "configFile": "/etc/nginx/conf.d/manager.conf (server block: chat.stxload.icu)",
+    "localRef": "nginx/chat.stxload.icu.conf",
+    "requirements": [
+      "proxy_buffering off (SSE 必需)",
+      "client_max_body_size 50m (世界书上传)",
+      "proxy_set_header X-Forwarded-Proto https",
+      "proxy_set_header X-Forwarded-Host $host"
+    ]
+  },
+  "spa": {
+    "file": "backend/app/main.py",
+    "staticMount": "app.mount('/assets', StaticFiles(...), name='assets')",
+    "catchAll": "@app.get('/{full_path:path}') → 文件存在返回文件，否则返回 index.html",
+    "override": "FRONTEND_DIST 环境变量可指定自定义前端 dist 路径"
+  },
+  "deployFlow": {
+    "frontendOnly": {
+      "method": "本地 npm run build → scp dist/ 到服务器 → 无需 Docker 重建",
+      "note": "当前 frontend_deploy.py 有 bug，现在直接用 SCP 到 /dockerData/ai-group-chat/frontend-dist/",
+      "timeEstimate": "~10s"
+    },
+    "backendOrFull": {
+      "method": "本地 docker compose build → docker save | ssh root@106.52.167.137 docker load → ssh docker compose down && up -d",
+      "timeEstimate": "~3min (含镜像传输)"
+    },
+    "nginx": {
+      "method": "SSH 改 /etc/nginx/conf.d/manager.conf → nginx -t && systemctl reload nginx",
+      "timeEstimate": "~5s"
+    }
+  },
+  "serverInfo": {
+    "ip": "106.52.167.137",
+    "domain": "chat.stxload.icu",
+    "ssh": "root@106.52.167.137 (密钥免密)",
+    "dockerDataPath": "/dockerData/ai-group-chat/",
+    "volumes": {
+      "data": "./data:/app/data (SQLite 持久化)",
+      "noFrontendVolume": "前端 dist 内嵌在镜像中，非 volume 挂载"
+    }
+  }
+}

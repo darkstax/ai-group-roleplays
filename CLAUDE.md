@@ -358,48 +358,15 @@ python tools/ssh_debug.py --token "eyJ..." state
 
 ## 开发注意事项
 
-### 安全相关
+> 详细内容已拆分到 `docs/notes/`，每个主题一个 JSON 文件：
 
-- **Web Crypto API 限制**：前端加密需要 HTTPS 或 localhost，App.vue 会在不安全上下文时显示阻断页
-- **JWT secret**：`.env` 中的 `SECRET_KEY` 必须在生产环境更换
-- **SSRF 防护**：`relay.py` 中自定义 `base_url` 只允许 http/https scheme
-- **Passkey challenge**：存储在内存中（单进程，重启丢失，对本应用可接受）
-- **管理员主密钥**：`ADMIN_MASTER_KEY` 用于加密恢复密钥，服务器迁移时需手动带过去
-
-### 前端状态管理
-
-- **auth store**：JWT + role 存 sessionStorage
-- **crypto store**：派生密钥存 sessionStorage，加密 blob 存 localStorage
-- **路由守卫**：检查 token + derived_key 完整性，缺失则跳转登录页
-- **主题系统**：CSS 变量 + `useTheme` composable，支持亮/暗模式
-- **侧边栏**：`useSidebar` composable，可折叠
-
-### 接力引擎细节
-
-- `relay_engine.py` 的 `build_character_messages()` 负责为每个角色构建独立的 messages 数组
-- 角色卡从数据库读取（`characters` 表），世界书也从数据库读取（`world_books` 表）
-- 每个角色可覆盖房间级别的 model 和 temperature
-- 思维模式（thinking mode）通过 `thinking` + `thinking_budget` 参数控制，thinking 模式下不支持自定义 temperature
-
-### SSE 流式事件
-
-```
-event: token      → {"speaker": "角色名", "delta": "增量文本"}
-event: turn_done  → {"speaker": "角色名"}
-event: round_done → {"new_messages_count": N}
-event: error      → {"speaker": "角色名", "error": "错误信息"}
-```
-
-### 构建和部署
-
-- **Dockerfile**：多阶段构建 — Stage 1 用 node:20-slim 构建前端，Stage 2 用 python:3.12-slim 运行后端并托管前端静态文件
-- **Nginx**：必须配置 SSE 支持（`proxy_buffering off`）
-- **SPA fallback**：FastAPI 的 `/{full_path:path}` catch-all 路由返回 `index.html`
-- **前端 dist 覆盖**：可通过 `FRONTEND_DIST` 环境变量指定自定义前端路径
-
-### 测试
-
-- 测试用 `conftest.py` 创建临时 SQLite 数据库，通过 dependency override 注入
-- `test_crypto.py`：加密/解密/JWT 测试
-- `test_relay_engine.py`：接力引擎的消息构建逻辑测试
-- `test_ai_client.py`：AI 请求体构建测试
+| 文件 | 内容 |
+|------|------|
+| `docs/notes/security.json` | 安全相关（Crypto上下文、JWT、SSRF、Passkey challenge、ADMIN_MASTER_KEY） |
+| `docs/notes/frontend-state.json` | 前端状态管理（auth/crypto store 持久化策略、路由守卫、主题、侧边栏） |
+| `docs/notes/relay-engine.json` | 接力引擎细节（消息构建、角色覆盖、世界书注入、@mention） |
+| `docs/notes/sse-events.json` | SSE 流式事件规范（token/turn_done/round_done/error 格式与处理） |
+| `docs/notes/build-deploy.json` | 构建和部署（Docker 多阶段、Nginx 要求、SPA fallback、部署流程） |
+| `docs/notes/testing.json` | 测试（conftest 机制、测试文件覆盖范围、已知问题） |
+| `docs/notes/dev-commands.json` | 开发命令（后端/前端/热部署/Docker 完整命令参考） |
+| `docs/notes/ssh-debug-tool.json` | SSH 调试工具用法（全部命令 + 环境变量 + 认证流程） |

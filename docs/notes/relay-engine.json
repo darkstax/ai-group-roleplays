@@ -1,0 +1,48 @@
+{
+  "section": "接力引擎细节",
+  "source": "CLAUDE.md → 开发注意事项 → 接力引擎细节",
+  "file": "backend/app/services/relay_engine.py",
+  "keyFunction": "build_character_messages()",
+  "purpose": "为每个角色构建独立的 messages 数组发送给 AI",
+  "mechanics": {
+    "dataSources": {
+      "characters": "characters 表（card_text, model, temperature, avatar_url）",
+      "worldBooks": "world_books 表（entries_json → 关键词匹配）"
+    },
+    "override": {
+      "model": "角色卡可覆盖房间级别的 model",
+      "temperature": "角色卡可覆盖房间级别的 temperature"
+    },
+    "thinking": {
+      "trigger": "config.thinking === true",
+      "budget": "config.thinking_budget 传递到 call_ai_stream()",
+      "constraint": "thinking 模式下不支持自定义 temperature（ai_client.py 中 body.pop('temperature')）"
+    }
+  },
+  "messagesConstruction": {
+    "ownHistory": "assistant 角色",
+    "othersHistory": "user 角色 + 【角色名】前缀标签",
+    "systemPrompt": "角色卡 card_text + 世界书注入"
+  },
+  "relayFlow": [
+    "用户发消息 → 存储密文",
+    "按 relay_order 依次调用每个角色的 AI",
+    "每个角色的回复通过 SSE 流式推送给前端",
+    "任一角色出错 → 中断本轮（不继续后续角色）"
+  ],
+  "mention": {
+    "trigger": "用户消息中 @角色名",
+    "behavior": "跳过接力顺序，仅让被 @ 的角色回复",
+    "parser": "relay.py parse_mention() — 正则匹配"
+  },
+  "worldbookInjection": {
+    "constant": "is_constant=true 的条目始终注入",
+    "matched": "match_entries() 关键词子串匹配 → top_k=4",
+    "positions": {
+      "0": "系统提示前",
+      "1": "系统提示后",
+      "2": "用户消息前",
+      "3": "用户消息后"
+    }
+  }
+}

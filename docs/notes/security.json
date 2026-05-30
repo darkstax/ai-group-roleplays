@@ -1,0 +1,45 @@
+{
+  "section": "安全相关",
+  "source": "CLAUDE.md → 开发注意事项 → 安全相关",
+  "items": [
+    {
+      "id": "web-crypto-context",
+      "title": "Web Crypto API 限制",
+      "detail": "前端加密需要 HTTPS 或 localhost，App.vue 会在不安全上下文时显示阻断页",
+      "severity": "critical",
+      "component": "frontend"
+    },
+    {
+      "id": "jwt-secret",
+      "title": "JWT secret",
+      "detail": ".env 中的 SECRET_KEY 必须在生产环境更换。默认值 'change-me-in-production' 启动时会打印警告",
+      "severity": "critical",
+      "component": "backend",
+      "configKey": "SECRET_KEY"
+    },
+    {
+      "id": "ssrf-protection",
+      "title": "SSRF 防护",
+      "detail": "relay.py 中自定义 base_url 只允许 http/https scheme（urlparse 检查），拒绝其他协议",
+      "severity": "high",
+      "file": "backend/app/routers/relay.py",
+      "line": "base_url validation"
+    },
+    {
+      "id": "passkey-challenge",
+      "title": "Passkey challenge 存储",
+      "detail": "存储在内存中（_pending_challenges dict），单进程，重启丢失。对本应用可接受，因为重启频率低且 challenge 时效短",
+      "severity": "info",
+      "file": "backend/app/routers/passkey.py",
+      "sharedState": "_pending_challenges: dict[str, bytes]"
+    },
+    {
+      "id": "admin-master-key",
+      "title": "管理员主密钥",
+      "detail": "ADMIN_MASTER_KEY 用于加密恢复密钥。服务器迁移时必须手动携带此值，否则所有用户的恢复密钥将无法解密",
+      "severity": "critical",
+      "configKey": "ADMIN_MASTER_KEY",
+      "migrationNote": "docker compose 环境变量或 .env 文件"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "section": "前端状态管理",
+  "source": "CLAUDE.md → 开发注意事项 → 前端状态管理",
+  "stores": [
+    {
+      "name": "auth store",
+      "file": "frontend/src/stores/auth.ts",
+      "persistence": "sessionStorage",
+      "fields": {
+        "jwt": "sessionStorage['jwt']",
+        "role": "sessionStorage['role']"
+      },
+      "note": "关闭标签页自动清除，刷新页面保留"
+    },
+    {
+      "name": "crypto store",
+      "file": "frontend/src/stores/crypto.ts",
+      "persistence": {
+        "sessionStorage": ["derived_key (raw AES-256 key base64)"],
+        "localStorage": ["encrypted_blob", "salt", "iv"]
+      },
+      "flow": "登录时 deriveKey → 存 sessionStorage；解密 blob → 存 localStorage；刷新时从 sessionStorage 恢复 key → 解密 localStorage → 恢复状态"
+    }
+  ],
+  "guards": {
+    "file": "frontend/src/router/index.ts",
+    "rule": "beforeEach 检查 token + derived_key 完整性，任一缺失 → 跳转 /login",
+    "admin": "meta.requireAdmin → 检查 role==='admin'"
+  },
+  "theme": {
+    "file": "frontend/src/composables/useTheme.ts",
+    "modes": ["light", "dark"],
+    "mechanism": "CSS 变量切换",
+    "styleFile": "frontend/src/style.css"
+  },
+  "sidebar": {
+    "file": "frontend/src/composables/useSidebar.ts",
+    "feature": "桌面端侧边栏折叠/展开",
+    "export": "collapsed, toggle()"
+  }
+}

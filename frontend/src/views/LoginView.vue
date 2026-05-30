@@ -17,8 +17,9 @@
       <el-button class="w-full" :loading="passkeyLoading" @click="handlePasskeyLogin">
         使用 Passkey 登录
       </el-button>
-      <div class="text-center mt-4">
-        <router-link to="/register" class="text-sm" style="color: var(--theme-accent)">没有账号？注册</router-link>
+      <div class="flex justify-between mt-4 text-sm">
+        <router-link to="/register" style="color: var(--theme-accent)">没有账号？注册</router-link>
+        <a href="#" @click.prevent="showRecovery = true" style="color: var(--theme-text-muted)">忘记密码？</a>
       </div>
     </el-card>
 
@@ -28,6 +29,28 @@
       <el-input v-model="unlockPassword" type="password" show-password placeholder="输入密码" @keyup.enter="handleUnlock" />
       <template #footer>
         <el-button type="primary" :loading="unlocking" @click="handleUnlock">解锁</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Recovery key dialog -->
+    <el-dialog v-model="showRecovery" title="恢复密钥重置" width="420" :close-on-click-modal="false">
+      <p class="text-sm mb-3" style="color: var(--theme-text-muted)">
+        输入管理员提供的恢复密钥和新密码，重置后将清空所有加密数据。
+      </p>
+      <el-form label-position="top">
+        <el-form-item label="用户名">
+          <el-input v-model="recoveryUsername" placeholder="输入用户名" />
+        </el-form-item>
+        <el-form-item label="恢复密钥">
+          <el-input v-model="recoveryKey" placeholder="输入恢复密钥" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="recoveryNewPassword" type="password" show-password placeholder="设置新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showRecovery = false">取消</el-button>
+        <el-button type="primary" :loading="recovering" @click="handleRecovery">重置密码</el-button>
       </template>
     </el-dialog>
   </div>
@@ -57,6 +80,13 @@ const unlockPassword = ref('')
 const unlocking = ref(false)
 let passkeyLoginData: any = null
 
+// Recovery state
+const showRecovery = ref(false)
+const recoveryUsername = ref('')
+const recoveryKey = ref('')
+const recoveryNewPassword = ref('')
+const recovering = ref(false)
+
 async function handleLogin() {
   loading.value = true
   try {
@@ -75,20 +105,17 @@ async function handleLogin() {
 }
 
 async function handlePasskeyLogin() {
-  if (!username.value) {
-    ElMessage.warning('请先输入用户名')
-    return
-  }
   passkeyLoading.value = true
   try {
+    // Usernameless flow: server returns all passkey credentials
     const options = await request('/auth/passkey/login/options', {
       method: 'POST',
-      body: JSON.stringify({ username: username.value }),
+      body: JSON.stringify({ username: username.value || '' }),
     })
     const credential = await loginWithPasskey(options)
     const data = await request('/auth/passkey/login/verify', {
       method: 'POST',
-      body: JSON.stringify({ username: username.value, credential }),
+      body: JSON.stringify({ username: username.value || '', credential }),
     })
     // Passkey verified — check if passkey-only mode (blob_key returned)
     auth.setAuth(data.token, data.role)
@@ -123,6 +150,49 @@ async function handleUnlock() {
     ElMessage.error('密码错误或数据解密失败')
   } finally {
     unlocking.value = false
+  }
+}
+
+async function handleRecovery() {
+  if (!recoveryUsername.value.trim()) {
+    ElMessage.warning('请输入用户名')
+    return
+  }
+  if (!recoveryKey.value.trim()) {
+    ElMessage.warning('请输入恢复密钥')
+    return
+  }
+  if (!recoveryNewPassword.value) {
+    ElMessage.warning('请输入新密码')
+    return
+  }
+
+  recovering.value = true
+  try {
+    // Derive new encryption key from new password
+    const { salt, iv, encrypted } = await crypto.createEmptyBlob(recoveryNewPassword.value)
+
+    await request('/auth/recovery', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: recoveryUsername.value.trim(),
+        recovery_key: recoveryKey.value.trim(),
+        new_encrypted_blob: encrypted,
+        salt,
+        iv,
+      }),
+    })
+
+    ElMessage.success('密码已重置，请使用新密码登录')
+    showRecovery.value = false
+    recoveryKey.value = ''
+    recoveryNewPassword.value = ''
+    // Pre-fill username
+    username.value = recoveryUsername.value.trim()
+  } catch (e: any) {
+    ElMessage.error('恢复失败：' + (e.message || '未知错误'))
+  } finally {
+    recovering.value = false
   }
 }
 </script>

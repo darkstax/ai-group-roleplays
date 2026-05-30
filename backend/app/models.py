@@ -60,8 +60,9 @@ class PasswordChangeRequest(BaseModel):
 
 
 class PasskeyLoginVerifyRequest(BaseModel):
-    username: str
+    username: str = ""
     credential: dict
+    user_id: Optional[int] = None
 
 
 # Rooms
@@ -114,6 +115,14 @@ class RecoveryRequest(BaseModel):
 
 
 class RecoveryResetRequest(BaseModel):
+    recovery_key: str
+    new_encrypted_blob: str
+    salt: str
+    iv: str
+
+
+class SelfRecoveryRequest(BaseModel):
+    username: str
     recovery_key: str
     new_encrypted_blob: str
     salt: str

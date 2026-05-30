@@ -4,8 +4,8 @@
 
     <el-table :data="users" stripe v-loading="loading">
       <el-table-column prop="id" label="ID" width="60" />
-      <el-table-column prop="username" label="用户名" width="160" />
-      <el-table-column label="角色" width="100">
+      <el-table-column prop="username" label="用户名" min-width="120" />
+      <el-table-column label="角色" min-width="80">
         <template #default="{ row }">
           <el-tag :type="row.role === 'admin' ? 'danger' : 'primary'" size="small">{{ row.role }}</el-tag>
         </template>
@@ -16,10 +16,10 @@
           <el-icon v-else color="#c0c4cc"><CircleClose /></el-icon>
         </template>
       </el-table-column>
-      <el-table-column prop="created_at" label="注册时间" width="200">
+      <el-table-column prop="created_at" label="注册时间" min-width="160">
         <template #default="{ row }">{{ new Date(row.created_at).toLocaleString('zh-CN') }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="160">
+      <el-table-column label="操作" min-width="160">
         <template #default="{ row }">
           <el-button size="small" @click="generateRecovery(row.id)">生成恢复密钥</el-button>
         </template>
@@ -43,11 +43,11 @@
     <!-- Elevated auth dialog -->
     <el-dialog v-model="showElevate" title="需要提权认证" width="420" :close-on-click-modal="false">
       <p class="mb-3 text-sm" style="color: var(--theme-text-secondary)">
-        你当前使用 <b>{{ loginMethodLabel }}</b> 登录，请选择另一种方式完成二次验证：
+        管理员操作需要二次验证，请选择验证方式：
       </p>
       <el-radio-group v-model="elevateMethod" class="mb-4">
-        <el-radio v-if="loginMethod !== 'totp'" value="totp">TOTP 验证码</el-radio>
-        <el-radio v-if="loginMethod !== 'password'" value="password">密码</el-radio>
+        <el-radio value="totp">TOTP 验证码</el-radio>
+        <el-radio value="password">密码</el-radio>
         <el-radio value="passkey">Passkey</el-radio>
       </el-radio-group>
       <el-input v-if="elevateMethod === 'totp'"
@@ -64,10 +64,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
-import { getAuthMethod } from '../utils/auth'
 import { loginWithPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled, CircleClose } from '@element-plus/icons-vue'
@@ -86,9 +85,7 @@ const elevateCode = ref('')
 const elevating = ref(false)
 let pendingAction: (() => Promise<void>) | null = null
 
-const elevateMethod = ref(getAuthMethod() === 'totp' ? 'password' : 'totp')
-const loginMethod = computed(() => getAuthMethod())
-const loginMethodLabel = computed(() => loginMethod.value === 'password' ? '密码' : loginMethod.value === 'totp' ? 'TOTP 验证码' : 'Passkey')
+const elevateMethod = ref('totp')
 
 onMounted(() => fetchUsers())
 

@@ -132,6 +132,9 @@ function handleCommand(cmd: string) {
   --el-menu-active-color: var(--theme-accent);
   --el-menu-hover-bg-color: var(--theme-surface-hover);
 }
+.sidebar-container :deep(.el-menu--collapse) {
+  --el-menu-base-level-padding: 12px;
+}
 
 .sidebar-toggle {
   padding: 12px 0;

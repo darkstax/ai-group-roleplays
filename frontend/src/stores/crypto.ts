@@ -73,7 +73,7 @@ export const useCryptoStore = defineStore('crypto', () => {
     if (!cachedKey || !blob || !ivVal) return null
     try {
       const rawKey = Uint8Array.from(atob(cachedKey), c => c.charCodeAt(0))
-      const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+      const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
       derivedKey.value = key
       const decrypted = await decrypt(blob, ivVal, key)
       return JSON.parse(decrypted)
@@ -93,5 +93,17 @@ export const useCryptoStore = defineStore('crypto', () => {
     return btoa(String.fromCharCode(...new Uint8Array(rawKey)))
   }
 
-  return { derivedKey, deriveKey, decrypt, encrypt, unlock, unlockWithBlobKey, tryRestore, encryptData, exportBlobKey, isSecureContext }
+  async function createEmptyBlob(password: string): Promise<{ salt: string; iv: string; encrypted: string }> {
+    assertCrypto()
+    // Generate random salt (16 bytes)
+    const saltBytes = crypto.getRandomValues(new Uint8Array(16))
+    const salt = btoa(String.fromCharCode(...saltBytes))
+    // Derive key from password
+    const key = await deriveKey(password, salt)
+    // Encrypt empty blob
+    const { encrypted, iv } = await encrypt('{}', key)
+    return { salt, iv, encrypted }
+  }
+
+  return { derivedKey, deriveKey, decrypt, encrypt, unlock, unlockWithBlobKey, tryRestore, encryptData, exportBlobKey, createEmptyBlob, isSecureContext }
 })

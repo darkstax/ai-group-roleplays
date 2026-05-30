@@ -6,24 +6,24 @@
     </div>
 
     <el-table :data="invites" stripe v-loading="loading">
-      <el-table-column prop="code" label="邀请码" width="220">
+      <el-table-column prop="code" label="邀请码" min-width="220">
         <template #default="{ row }">
           <el-text class="cursor-pointer" @click="copyCode(row.code)">{{ row.code }}</el-text>
           <el-icon class="ml-1 cursor-pointer" @click="copyCode(row.code)"><CopyDocument /></el-icon>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="120">
+      <el-table-column label="状态" min-width="100">
         <template #default="{ row }">
           <el-tag :type="statusType(row)" disable-transitions>{{ statusLabel(row) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="used_by_name" label="使用者" width="160">
+      <el-table-column prop="used_by_name" label="使用者" min-width="120">
         <template #default="{ row }">{{ row.used_by_name || '--' }}</template>
       </el-table-column>
-      <el-table-column prop="created_at" label="创建时间" width="200">
+      <el-table-column prop="created_at" label="创建时间" min-width="160">
         <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
       </el-table-column>
-      <el-table-column prop="expires_at" label="过期时间" width="200">
+      <el-table-column prop="expires_at" label="过期时间" min-width="160">
         <template #default="{ row }">{{ formatTime(row.expires_at) }}</template>
       </el-table-column>
     </el-table>
@@ -63,11 +63,11 @@
     <!-- Elevated auth dialog -->
     <el-dialog v-model="showElevate" title="需要提权认证" width="420" :close-on-click-modal="false">
       <p class="mb-3 text-sm" style="color: var(--theme-text-secondary)">
-        你当前使用 <b>{{ loginMethodLabel }}</b> 登录，请选择另一种方式完成二次验证：
+        管理员操作需要二次验证，请选择验证方式：
       </p>
       <el-radio-group v-model="elevateMethod" class="mb-4">
-        <el-radio v-if="loginMethod !== 'totp'" value="totp">TOTP 验证码</el-radio>
-        <el-radio v-if="loginMethod !== 'password'" value="password">密码</el-radio>
+        <el-radio value="totp">TOTP 验证码</el-radio>
+        <el-radio value="password">密码</el-radio>
         <el-radio value="passkey">Passkey</el-radio>
       </el-radio-group>
       <el-input v-if="elevateMethod === 'totp'"
@@ -84,10 +84,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
-import { getAuthMethod } from '../utils/auth'
 import { loginWithPasskey } from '../utils/webauthn'
 import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
@@ -109,9 +108,7 @@ const elevateCode = ref('')
 const elevating = ref(false)
 let pendingAction: (() => Promise<void>) | null = null
 
-const elevateMethod = ref(getAuthMethod() === 'totp' ? 'password' : 'totp')
-const loginMethod = computed(() => getAuthMethod())
-const loginMethodLabel = computed(() => loginMethod.value === 'password' ? '密码' : loginMethod.value === 'totp' ? 'TOTP 验证码' : 'Passkey')
+const elevateMethod = ref('totp')
 
 onMounted(() => fetchData())
 

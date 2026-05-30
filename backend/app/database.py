@@ -27,6 +27,8 @@ async def init_db():
 
 async def _migrate_columns(db: aiosqlite.Connection):
     """Add columns that were added after the table was first created."""
+    import logging
+    logger = logging.getLogger("uvicorn.error")
     migrations = [
         ("characters", "model", "TEXT DEFAULT ''"),
         ("characters", "temperature", "REAL DEFAULT 0.7"),
@@ -37,8 +39,12 @@ async def _migrate_columns(db: aiosqlite.Connection):
     for table, column, col_type in migrations:
         try:
             await db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
-        except Exception:
-            pass  # Column already exists
+            logger.info("Migration: added %s.%s", table, column)
+        except Exception as e:
+            if "duplicate column" in str(e).lower():
+                pass  # Column already exists
+            else:
+                logger.warning("Migration failed for %s.%s: %s", table, column, e)
 
 
 async def close_db():

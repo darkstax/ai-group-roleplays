@@ -4,6 +4,14 @@
     <div class="flex items-center justify-between mb-4">
       <h2 class="text-xl font-bold">{{ roomName }}</h2>
       <div class="flex gap-2 items-center">
+        <el-select v-model="selectedProviderId" size="small" style="width: 140px" placeholder="选择服务商">
+          <el-option
+            v-for="p in allProviders"
+            :key="p.id"
+            :value="p.id"
+            :label="p.name"
+          />
+        </el-select>
         <el-tooltip content="思维模式（需要推理模型支持）">
           <el-switch v-model="thinkingMode" active-text="思维" inactive-text="" size="small" />
         </el-tooltip>
@@ -76,6 +84,15 @@ const chatArea = ref<HTMLElement>()
 const thinkingMode = ref(false)
 const thinkingLevel = ref(4096)
 const defaultModel = ref('deepseek-chat')
+const selectedProviderId = ref('deepseek')
+const predefinedProviders = ref<any[]>([])
+const customProvidersList = ref<any[]>([])
+
+const allProviders = computed(() => {
+  const pre = predefinedProviders.value.map((p: any) => ({ id: p.id, name: p.name, type: 'predefined' }))
+  const custom = customProvidersList.value.map((p: any) => ({ id: p.id, name: p.name, type: 'custom' }))
+  return [...pre, ...custom]
+})
 
 const CHARACTER_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#06b6d4', '#8b5cf6', '#ef4444', '#14b8a6']
 
@@ -148,6 +165,19 @@ onMounted(async () => {
   autoRelay.value = roomConfig.auto_relay ?? true
   thinkingMode.value = roomConfig.thinking ?? false
   defaultModel.value = roomConfig.model || 'deepseek-chat'
+  selectedProviderId.value = roomConfig.provider_id || 'deepseek'
+
+  // Load predefined providers
+  try {
+    const provRes = await request('/providers')
+    predefinedProviders.value = provRes.providers ?? []
+  } catch {}
+
+  // Load custom providers from blob
+  const blob = await crypto.tryRestore()
+  if (blob?.custom_providers) {
+    customProvidersList.value = blob.custom_providers
+  }
 
   const charIds = roomConfig.character_ids || (roomConfig.character_id ? [roomConfig.character_id] : [])
   for (const cid of charIds) {
@@ -287,18 +317,29 @@ async function triggerRelay() {
   abortController = new AbortController()
 
   try {
-    const providerId = 'deepseek'
+    const providerId = selectedProviderId.value
     const blobData = await crypto.tryRestore()
-    const apiKey = blobData?.api_keys?.[providerId] || ''
+
+    // Look up API key: try the selected provider first, then fall back to 'deepseek'
+    let apiKey = blobData?.api_keys?.[providerId] || ''
+
+    // For custom providers, also check if the API key is stored under the custom ID
+    const customProvider = blobData?.custom_providers?.find((p: any) => p.id === providerId)
+    let baseUrl: string | undefined
+
+    if (customProvider) {
+      baseUrl = customProvider.base_url
+      // If no key for custom ID, try the base_url as key lookup
+      if (!apiKey) {
+        apiKey = blobData?.api_keys?.[providerId] || ''
+      }
+    }
 
     if (!apiKey) {
       relayStatus.value = ''
-      ElMessage.warning('未配置 API Key，请先到「提供商」页面配置')
+      ElMessage.warning(`未配置 ${providerId} 的 API Key，请先到「提供商」页面配置`)
       return
     }
-
-    const customProvider = blobData?.custom_providers?.find((p: any) => p.id === providerId)
-    const baseUrl = customProvider?.base_url || undefined
 
     const configWithThinking = {
       ...roomConfig,

@@ -6,11 +6,14 @@ from app.database import get_db
 from app.models import (
     RegisterRequest, LoginRequest, LoginResponse,
     TotpLoginRequest, TotpSetupRequest, AdminUpgradeRequest,
+    SelfRecoveryRequest,
 )
 from app.crypto import (
     hash_password, verify_password, create_jwt,
     generate_totp_secret, verify_totp, generate_totp_uri,
+    decrypt_admin_master,
 )
+from app.config import settings
 from app.deps import get_current_user, require_admin
 import aiosqlite
 
@@ -123,7 +126,12 @@ async def get_totp_uri(user: dict = Depends(get_current_user)):
 
 
 @router.post("/admin/upgrade")
-async def admin_upgrade(req: AdminUpgradeRequest, user: dict = Depends(get_current_user), db: aiosqlite.Connection = Depends(get_db)):
+async def admin_upgrade(
+    req: AdminUpgradeRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
     if user["role"] != "admin":
         raise HTTPException(403, "Not an admin")
     if user.get("auth_level") == "elevated":
@@ -236,3 +244,39 @@ async def passkey_elevation_options(
 
     _elevation_challenges[f"elevate:{user['id']}"] = options.challenge
     return json.loads(options_to_json(options))
+
+
+@router.post("/recovery")
+async def self_recovery(req: SelfRecoveryRequest, db: aiosqlite.Connection = Depends(get_db)):
+    """User provides username + recovery key + new encrypted blob to reset their password."""
+    if not req.username or not req.recovery_key:
+        raise HTTPException(400, "username and recovery_key required")
+
+    users = await db.execute_fetchall(
+        "SELECT id, encrypted_recovery_key FROM users WHERE username = ?", (req.username,)
+    )
+    if not users:
+        raise HTTPException(404, "User not found")
+
+    user_row = dict(users[0])
+    if not user_row.get("encrypted_recovery_key"):
+        raise HTTPException(404, "No recovery key set for this user")
+
+    if not settings.admin_master_key:
+        raise HTTPException(500, "Admin master key not configured")
+
+    try:
+        stored_key = decrypt_admin_master(user_row["encrypted_recovery_key"], settings.admin_master_key)
+    except Exception:
+        raise HTTPException(500, "Failed to decrypt recovery key")
+
+    if stored_key != req.recovery_key:
+        raise HTTPException(403, "Invalid recovery key")
+
+    # Reset: update encrypted blob, salt, iv; clear recovery key
+    await db.execute(
+        "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, encrypted_recovery_key = NULL WHERE id = ?",
+        (req.new_encrypted_blob, req.salt, req.iv, user_row["id"]),
+    )
+    await db.commit()
+    return {"ok": True}

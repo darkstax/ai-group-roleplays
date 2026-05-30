@@ -10,7 +10,7 @@
   --theme-border-light: #475569;
   --theme-text: #f1f5f9;
   --theme-text-secondary: #94a3b8;
-  --theme-text-muted: #64748b;
+  --theme-text-muted: #8492a6;
   --theme-accent: #3b82f6;
   --theme-accent-hover: #2563eb;
   --theme-accent-gradient: linear-gradient(135deg, #3b82f6, #6366f1);
@@ -71,7 +71,25 @@ html {
   --el-border-color-lighter: var(--theme-border);
   --el-fill-color-blank: var(--theme-input-bg);
   --el-fill-color-light: var(--theme-surface-hover);
+  --el-fill-color-lighter: var(--theme-surface-hover);
   --el-mask-color: rgba(0, 0, 0, 0.6);
+
+  /* Input / Select / Textarea */
+  --el-input-bg-color: var(--theme-input-bg);
+  --el-input-text-color: var(--theme-text);
+  --el-input-border-color: var(--theme-border);
+  --el-input-hover-border-color: var(--theme-border-light);
+  --el-input-focus-border-color: var(--theme-accent);
+  --el-input-placeholder-color: var(--theme-text-muted);
+  --el-input-icon-color: var(--theme-text-muted);
+  --el-disabled-bg-color: var(--theme-surface-hover);
+  --el-disabled-text-color: var(--theme-text-muted);
+  --el-disabled-border-color: var(--theme-border);
+
+  /* Select dropdown */
+  --el-select-border-color-hover: var(--theme-border-light);
+  --el-select-input-focus-border-color: var(--theme-accent);
+
   font-family: 'Inter', 'Sarasa Gothic UI SC', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   color: var(--theme-text);
@@ -91,9 +109,14 @@ body {
   box-shadow: none !important;
   border: 1px solid var(--theme-border) !important;
   background: var(--theme-card-bg) !important;
+  --el-card-text-color: var(--theme-text);
+  color: var(--theme-text);
 }
 .el-card__header {
   border-bottom: 1px solid var(--theme-border) !important;
+  color: var(--theme-text);
+}
+.el-card__body {
   color: var(--theme-text);
 }
 
@@ -111,13 +134,29 @@ body {
 
 /* Table overrides */
 .el-table {
-  --el-table-bg-color: var(--theme-card-bg) !important;
-  --el-table-tr-bg-color: var(--theme-card-bg) !important;
+  --el-table-bg-color: transparent !important;
+  --el-table-tr-bg-color: transparent !important;
   --el-table-header-bg-color: var(--theme-surface-hover) !important;
-  --el-table-row-hover-bg-color: var(--theme-surface-hover) !important;
+  --el-table-row-hover-bg-color: transparent !important;
   --el-table-border-color: var(--theme-border) !important;
   --el-table-text-color: var(--theme-text) !important;
   --el-table-header-text-color: var(--theme-text-secondary) !important;
+}
+
+/* Direct background rules to override Element Plus's stripe styles.
+   EP uses `background:` (shorthand) for stripe rows, so we MUST also use shorthand
+   to properly override — `background-color:` (longhand) alone doesn't reliably win. */
+.el-table .el-table__body tr.el-table__row td.el-table__cell {
+  background: var(--theme-card-bg) !important;
+}
+.el-table .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: var(--theme-border) !important;
+}
+.el-table .el-table__body tr.el-table__row:hover > td.el-table__cell {
+  background: var(--theme-surface-hover) !important;
+}
+.el-table .el-table__body tr.el-table__row--striped:hover > td.el-table__cell {
+  background: var(--theme-surface-hover) !important;
 }
 
 /* Menu overrides */
@@ -125,14 +164,256 @@ body {
   border-right: none !important;
 }
 
-/* Message box / dropdown */
+/* Message box / dropdown / popper */
 .el-message-box {
   background: var(--theme-surface) !important;
   border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
 }
 .el-dropdown__popper,
-.el-popper {
+.el-popper,
+.el-select-dropdown,
+.el-picker-panel,
+.el-select__popper {
   --el-bg-color-overlay: var(--theme-surface) !important;
+  --el-bg-color: var(--theme-surface) !important;
+  background: var(--theme-surface) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+}
+.el-popper.is-light .el-popper__arrow::before {
+  background: var(--theme-surface) !important;
+  border-color: var(--theme-border) !important;
+}
+.el-select-dropdown__item {
+  color: var(--theme-text) !important;
+}
+.el-select-dropdown__item.hover,
+.el-select-dropdown__item:hover {
+  background: var(--theme-surface-hover) !important;
+}
+.el-select-dropdown__item.is-selected {
+  color: var(--theme-accent) !important;
+  font-weight: 600;
+}
+.el-select-dropdown__empty {
+  color: var(--theme-text-muted) !important;
+}
+
+/* Input wrapper shadow-border fix */
+.el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--theme-border) inset !important;
+  background: var(--theme-input-bg) !important;
+}
+.el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--theme-border-light) inset !important;
+}
+.el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--theme-accent) inset !important;
+}
+.el-textarea__inner {
+  background: var(--theme-input-bg) !important;
+  color: var(--theme-text) !important;
+  border-color: var(--theme-border) !important;
+}
+.el-textarea__inner:focus {
+  border-color: var(--theme-accent) !important;
+}
+
+/* Select trigger override */
+.el-select .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--theme-border) inset !important;
+  background: var(--theme-input-bg) !important;
+}
+.el-select:hover .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--theme-border-light) inset !important;
+}
+/* Select trigger text color */
+.el-select .el-input__inner {
+  color: var(--theme-text) !important;
+}
+/* Select dropdown option text */
+.el-select-dropdown__item {
+  color: var(--theme-text) !important;
+}
+.el-select-dropdown__item.is-hovering {
+  background: var(--theme-surface-hover) !important;
+}
+/* Switch label text in dark mode */
+.el-switch__label {
+  color: var(--theme-text-secondary) !important;
+}
+.el-switch__label.is-active {
+  color: var(--theme-accent) !important;
+}
+/* Switch core inactive state */
+.el-switch .el-switch__core {
+  background-color: var(--theme-border) !important;
+}
+/* Switch action (toggle circle) */
+.el-switch__action {
+  background-color: var(--theme-surface) !important;
+}
+
+/* Select wrapper (EP 2.x uses .el-select__wrapper instead of .el-input__wrapper) */
+.el-select__wrapper {
+  background: var(--theme-input-bg) !important;
+  box-shadow: 0 0 0 1px var(--theme-border) inset !important;
+}
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--theme-border-light) inset !important;
+}
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--theme-accent) inset !important;
+}
+/* Select input text */
+.el-select__placeholder,
+.el-select__selected-item .el-tag {
+  color: var(--theme-text) !important;
+}
+
+/* Button overrides — EP default button has white bg */
+.el-button {
+  --el-button-bg-color: var(--theme-surface) !important;
+  --el-button-border-color: var(--theme-border) !important;
+  --el-button-text-color: var(--theme-text) !important;
+  --el-button-hover-bg-color: var(--theme-surface-hover) !important;
+  --el-button-hover-border-color: var(--theme-border-light) !important;
+  --el-button-hover-text-color: var(--theme-text) !important;
+  --el-button-disabled-bg-color: var(--theme-surface) !important;
+  --el-button-disabled-border-color: var(--theme-border) !important;
+  --el-button-disabled-text-color: var(--theme-text-muted) !important;
+}
+/* Plain buttons */
+.el-button.is-plain {
+  --el-button-bg-color: var(--theme-surface) !important;
+  --el-button-border-color: var(--theme-border) !important;
+  --el-button-text-color: var(--theme-text) !important;
+}
+/* Input append button (e.g. "保存" inside el-input) */
+.el-input-group__append,
+.el-input-group__prepend {
+  background: var(--theme-surface-hover) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+  box-shadow: 0 0 0 1px var(--theme-border) inset !important;
+}
+.el-input-group__append .el-button,
+.el-input-group__prepend .el-button {
+  --el-button-bg-color: transparent !important;
+  --el-button-border-color: transparent !important;
+  --el-button-text-color: var(--theme-text-secondary) !important;
+  --el-button-hover-text-color: var(--theme-accent) !important;
+  box-shadow: none !important;
+}
+
+/* Tag overrides — EP tags use light-colored backgrounds */
+.el-tag {
+  --el-tag-bg-color: var(--theme-surface-hover) !important;
+  --el-tag-border-color: var(--theme-border) !important;
+  --el-tag-text-color: var(--theme-text) !important;
+}
+.el-tag--primary {
+  --el-tag-bg-color: rgba(59, 130, 246, 0.15) !important;
+  --el-tag-border-color: rgba(59, 130, 246, 0.3) !important;
+  --el-tag-text-color: #60a5fa !important;
+}
+.el-tag--success {
+  --el-tag-bg-color: rgba(16, 185, 129, 0.15) !important;
+  --el-tag-border-color: rgba(16, 185, 129, 0.3) !important;
+  --el-tag-text-color: #34d399 !important;
+}
+.el-tag--warning {
+  --el-tag-bg-color: rgba(245, 158, 11, 0.15) !important;
+  --el-tag-border-color: rgba(245, 158, 11, 0.3) !important;
+  --el-tag-text-color: #fbbf24 !important;
+}
+.el-tag--danger {
+  --el-tag-bg-color: rgba(239, 68, 68, 0.15) !important;
+  --el-tag-border-color: rgba(239, 68, 68, 0.3) !important;
+  --el-tag-text-color: #f87171 !important;
+}
+.el-tag--info {
+  --el-tag-bg-color: var(--theme-surface-hover) !important;
+  --el-tag-border-color: var(--theme-border) !important;
+  --el-tag-text-color: var(--theme-text-secondary) !important;
+}
+
+/* Radio & Checkbox overrides */
+.el-radio {
+  --el-radio-text-color: var(--theme-text) !important;
+}
+.el-radio__inner {
+  background: var(--theme-input-bg) !important;
+  border-color: var(--theme-border) !important;
+}
+.el-radio__input.is-checked .el-radio__inner {
+  border-color: var(--theme-accent) !important;
+}
+.el-radio__label {
+  color: var(--theme-text) !important;
+}
+.el-checkbox__label {
+  color: var(--theme-text) !important;
+}
+.el-checkbox__inner {
+  background: var(--theme-input-bg) !important;
+  border-color: var(--theme-border) !important;
+}
+
+/* Input Number overrides */
+.el-input-number {
+  --el-input-number-bg-color: var(--theme-input-bg) !important;
+}
+.el-input-number .el-input__wrapper {
+  background: var(--theme-input-bg) !important;
+}
+
+/* Slider overrides */
+.el-slider {
+  --el-slider-runway-bg-color: var(--theme-border) !important;
+  --el-slider-main-bg-color: var(--theme-accent) !important;
+}
+.el-slider__runway {
+  background-color: var(--theme-border) !important;
+}
+.el-slider__bar {
+  background-color: var(--theme-accent) !important;
+}
+.el-slider__button {
+  border-color: var(--theme-accent) !important;
+  background-color: var(--theme-surface) !important;
+}
+.el-slider .el-input-number--small {
+  --el-input-number-bg-color: var(--theme-input-bg) !important;
+}
+.el-slider .el-input-number--small .el-input__wrapper {
+  background: var(--theme-input-bg) !important;
+  box-shadow: 0 0 0 1px var(--theme-border) inset !important;
+}
+
+/* Loading / Spinner */
+.el-loading-mask {
+  background-color: rgba(15, 23, 42, 0.7) !important;
+}
+
+/* Empty state */
+.el-empty__description p {
+  color: var(--theme-text-muted) !important;
+}
+
+/* Alert overrides */
+.el-alert {
+  --el-alert-bg-color: var(--theme-surface-hover) !important;
+}
+.el-alert__title {
+  color: var(--theme-text) !important;
+}
+.el-alert--warning {
+  --el-alert-bg-color: rgba(245, 158, 11, 0.1) !important;
+}
+.el-alert--warning .el-alert__title {
+  color: #fbbf24 !important;
 }
 
 /* Scrollbar styling */

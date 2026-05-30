@@ -141,37 +141,55 @@ async def passkey_login_options(
     request: Request,
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Generate WebAuthn authentication options for a given username."""
+    """Generate WebAuthn authentication options.
+
+    If username is provided, restrict to that user's credentials.
+    If username is empty/absent, return all passkey credentials (usernameless flow).
+    """
     body = await request.json()
-    username = body.get("username", "")
-    if not username:
-        raise HTTPException(400, "username required")
+    username = body.get("username", "").strip()
 
     rp_id = request.headers.get("host", "localhost").split(":")[0]
-    users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (username,))
 
-    if not users:
-        # Don't reveal if user exists — return generic options
-        options = generate_authentication_options(rp_id=rp_id)
+    if username:
+        # Original flow: restrict to this user's credentials
+        users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (username,))
+        if not users:
+            options = generate_authentication_options(rp_id=rp_id)
+            return json.loads(options_to_json(options))
+
+        user = dict(users[0])
+        existing_creds = json.loads(user.get("passkey_credentials") or "[]")
+        allow = [
+            PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
+            for c in existing_creds
+        ] if existing_creds else None
+
+        options = generate_authentication_options(
+            rp_id=rp_id,
+            allow_credentials=allow,
+            user_verification=UserVerificationRequirement.PREFERRED,
+        )
+        _pending_challenges[f"auth:{username}"] = options.challenge
         return json.loads(options_to_json(options))
+    else:
+        # Usernameless flow: return ALL passkey credentials so browser can pick
+        all_users = await db.execute_fetchall(
+            "SELECT id, username, passkey_credentials FROM users WHERE passkey_enabled = 1"
+        )
+        all_creds = []
+        for u in all_users:
+            creds = json.loads(u["passkey_credentials"] or "[]")
+            for c in creds:
+                all_creds.append(PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"])))
 
-    user = dict(users[0])
-    existing_creds = json.loads(user.get("passkey_credentials") or "[]")
-
-    allow = [
-        PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
-        for c in existing_creds
-    ] if existing_creds else None
-
-    options = generate_authentication_options(
-        rp_id=rp_id,
-        allow_credentials=allow,
-        user_verification=UserVerificationRequirement.PREFERRED,
-    )
-
-    _pending_challenges[f"auth:{username}"] = options.challenge
-
-    return json.loads(options_to_json(options))
+        options = generate_authentication_options(
+            rp_id=rp_id,
+            allow_credentials=all_creds if all_creds else None,
+            user_verification=UserVerificationRequirement.PREFERRED,
+        )
+        _pending_challenges["auth:"] = options.challenge
+        return json.loads(options_to_json(options))
 
 
 @router.post("/passkey/login/verify")
@@ -180,23 +198,14 @@ async def passkey_login_verify(
     request: Request,
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Verify passkey authentication and return JWT."""
-    expected_challenge = _pending_challenges.pop(f"auth:{req.username}", None)
-    if not expected_challenge:
-        raise HTTPException(400, "No pending authentication challenge")
+    """Verify passkey authentication and return JWT.
 
-    users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (req.username,))
-    if not users:
-        raise HTTPException(401, "Invalid credentials")
-
-    user = dict(users[0])
-    existing_creds = json.loads(user.get("passkey_credentials") or "[]")
-
-    # Find the matching credential
+    Supports both username-based and usernameless flows.
+    """
+    # Find the user and matching credential
     cred_data = req.credential
     raw_id = cred_data.get("rawId", cred_data.get("id", ""))
     if isinstance(raw_id, str):
-        # Normalize: browser may send base64url
         try:
             raw_id_bytes = _b64url_decode(raw_id)
         except Exception:
@@ -205,17 +214,61 @@ async def passkey_login_verify(
         raw_id_bytes = raw_id
 
     matched_cred = None
-    for c in existing_creds:
-        try:
-            stored_bytes = _b64url_decode(c["credential_id"])
-            if stored_bytes == raw_id_bytes:
-                matched_cred = c
-                break
-        except Exception:
-            continue
+    user = None
 
-    if not matched_cred:
+    if req.username:
+        # Username-based flow
+        expected_challenge = _pending_challenges.pop(f"auth:{req.username}", None)
+        if not expected_challenge:
+            raise HTTPException(400, "No pending authentication challenge")
+
+        users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (req.username,))
+        if not users:
+            raise HTTPException(401, "Invalid credentials")
+
+        user = dict(users[0])
+        existing_creds = json.loads(user.get("passkey_credentials") or "[]")
+
+        for c in existing_creds:
+            try:
+                stored_bytes = _b64url_decode(c["credential_id"])
+                if stored_bytes == raw_id_bytes:
+                    matched_cred = c
+                    break
+            except Exception:
+                continue
+    else:
+        # Usernameless flow: search all users
+        expected_challenge = _pending_challenges.pop("auth:", None)
+        if not expected_challenge:
+            raise HTTPException(400, "No pending authentication challenge")
+
+        all_users = await db.execute_fetchall(
+            "SELECT * FROM users WHERE passkey_enabled = 1"
+        )
+        for u in all_users:
+            creds = json.loads(u["passkey_credentials"] or "[]")
+            for c in creds:
+                try:
+                    stored_bytes = _b64url_decode(c["credential_id"])
+                    if stored_bytes == raw_id_bytes:
+                        matched_cred = c
+                        user = dict(u)
+                        break
+                except Exception:
+                    continue
+            if matched_cred:
+                break
+
+    if not matched_cred or not user:
         raise HTTPException(401, "Credential not found")
+
+    # Re-fetch complete user data to ensure we have all fields
+    full_user_rows = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (user["id"],))
+    if not full_user_rows:
+        raise HTTPException(401, "User not found")
+    user = dict(full_user_rows[0])
+    existing_creds = json.loads(user.get("passkey_credentials") or "[]")
 
     rp_id = request.headers.get("host", "localhost").split(":")[0]
     origin = _get_origin(request)

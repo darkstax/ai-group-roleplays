@@ -113,7 +113,7 @@
           添加更多 Passkey
         </el-button>
 
-        <template v-if="isAdmin">
+        <template>
           <el-divider />
           <div class="flex items-center justify-between">
             <div>

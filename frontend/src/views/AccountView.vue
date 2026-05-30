@@ -137,6 +137,30 @@
         </el-button>
       </template>
     </el-card>
+
+    <!-- SSH Key Section (Admin only) -->
+    <el-card v-if="isAdmin" class="mt-4">
+      <template #header>
+        <span class="font-bold">SSH 密钥认证</span>
+      </template>
+      <p class="text-sm mb-3" style="color: var(--theme-text-muted)">
+        注册 SSH 公钥后，可通过私钥签名进行无密码管理认证（自动获得 elevated 权限）。
+      </p>
+      <div v-if="sshKeys.length > 0" class="mb-3">
+        <div v-for="key in sshKeys" :key="key.fingerprint" class="flex items-center justify-between py-1">
+          <div>
+            <el-tag size="small" class="mr-2">{{ key.key_type }}</el-tag>
+            <code class="text-xs" style="color: var(--theme-text-muted)">{{ key.fingerprint }}</code>
+          </div>
+          <el-button type="danger" size="small" link @click="removeSshKey(key.fingerprint)">删除</el-button>
+        </div>
+        <el-divider />
+      </div>
+      <div class="flex gap-2">
+        <el-input v-model="newSshKey" type="textarea" :rows="3" placeholder="粘贴 SSH 公钥（ssh-ed25519 或 ssh-rsa）" class="flex-1" />
+      </div>
+      <el-button type="primary" class="mt-2" :loading="sshLoading" @click="registerSshKey">添加公钥</el-button>
+    </el-card>
   </div>
 </template>
 
@@ -146,7 +170,7 @@ import { useApi } from '../composables/useApi'
 import { useCryptoStore } from '../stores/crypto'
 import { useAuthStore } from '../stores/auth'
 import { registerPasskey } from '../utils/webauthn'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const { request } = useApi()
@@ -307,6 +331,7 @@ onMounted(async () => {
     const data = await request('/users/me')
     Object.assign(userInfo, data)
     passkeyOnly.value = !!data.passkey_only_enabled
+    await loadSshKeys()
   } catch (e: any) {
     ElMessage.error('获取用户信息失败：' + e.message)
   }
@@ -354,6 +379,51 @@ async function handleRegisterPasskey() {
     }
   } finally {
     passkeyLoading.value = false
+  }
+}
+
+// ---------- SSH Keys (Admin only) ----------
+const sshKeys = ref<{ fingerprint: string; key_type: string }[]>([])
+const newSshKey = ref('')
+const sshLoading = ref(false)
+
+async function loadSshKeys() {
+  try {
+    sshKeys.value = await request('/auth/ssh/keys')
+  } catch {}
+}
+
+async function registerSshKey() {
+  if (!newSshKey.value.trim()) {
+    ElMessage.warning('请输入 SSH 公钥')
+    return
+  }
+  sshLoading.value = true
+  try {
+    const resp = await request('/auth/ssh/register', {
+      method: 'POST',
+      body: JSON.stringify({ key_content: newSshKey.value.trim() }),
+    })
+    ElMessage.success(`公钥已注册 (${resp.fingerprint})`)
+    newSshKey.value = ''
+    await loadSshKeys()
+  } catch (e: any) {
+    ElMessage.error('注册失败：' + (e.message || '未知错误'))
+  } finally {
+    sshLoading.value = false
+  }
+}
+
+async function removeSshKey(fingerprint: string) {
+  try {
+    await ElMessageBox.confirm('确定删除此 SSH 公钥？', '确认')
+  } catch { return }
+  try {
+    await request(`/auth/ssh/keys/${encodeURIComponent(fingerprint)}`, { method: 'DELETE' })
+    ElMessage.success('已删除')
+    await loadSshKeys()
+  } catch (e: any) {
+    ElMessage.error('删除失败：' + e.message)
   }
 }
 </script>

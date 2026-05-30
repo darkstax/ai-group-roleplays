@@ -13,8 +13,8 @@
 
     <div class="detail-section">
       <label class="detail-label">API Key</label>
-      <el-input v-model="localApiKey" type="password" show-password placeholder="sk-..." />
-      <el-button type="primary" size="small" class="mt-2" :loading="saving" @click="$emit('save', localApiKey)">
+      <el-input v-model="localApiKey" type="password" show-password placeholder="sk-..." @blur="onApiKeyBlur" />
+      <el-button type="primary" size="small" class="mt-2" :loading="saving" @click="saveKey">
         保存 API Key
       </el-button>
     </div>
@@ -140,11 +140,34 @@ function addManualModel() {
   emit('update:models', [...manualModels.value])
 }
 
-async function fetchModels() {
-  if (!localBaseUrl.value || !localApiKey.value) {
-    modelFetchError.value = '请先填写 Base URL 和 API Key'
-    return
+async function saveKey() {
+  saving.value = true
+  try {
+    emit('save', localApiKey.value)
+    // give parent time to persist, then attempt model fetch
+    await new Promise(r => setTimeout(r, 300))
+  } finally {
+    saving.value = false
   }
+  // Auto-fetch models after save if no models loaded yet
+  if (mergedModels.value.length === 0 && localBaseUrl.value && localApiKey.value) {
+    await fetchModelsInternal()
+  }
+}
+
+async function onApiKeyBlur() {
+  if (!localApiKey.value) return
+  // Save on blur if changed
+  if (localApiKey.value !== props.apiKey) {
+    emit('save', localApiKey.value)
+  }
+  // Auto-fetch models on blur if both URL and key are present
+  if (localBaseUrl.value && localApiKey.value) {
+    await fetchModelsInternal()
+  }
+}
+
+async function fetchModelsInternal() {
   fetchingModels.value = true
   modelFetchError.value = ''
   try {
@@ -153,8 +176,6 @@ async function fetchModels() {
       body: JSON.stringify({ base_url: localBaseUrl.value, api_key: localApiKey.value }),
     })
     apiModels.value = resp.models || []
-
-    // Auto-select new API models not already selected
     const current = new Set(manualModels.value)
     for (const m of apiModels.value) {
       if (!current.has(m)) manualModels.value.push(m)
@@ -166,6 +187,14 @@ async function fetchModels() {
   } finally {
     fetchingModels.value = false
   }
+}
+
+async function fetchModels() {
+  if (!localBaseUrl.value || !localApiKey.value) {
+    modelFetchError.value = '请先填写 Base URL 和 API Key'
+    return
+  }
+  await fetchModelsInternal()
 }
 </script>
 

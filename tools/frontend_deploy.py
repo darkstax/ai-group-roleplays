@@ -39,8 +39,10 @@ def get_fingerprint(pub_path: str) -> str:
     with open(pub_path + ".pub") as f:
         kc = f.read().strip()
     parts = kc.split()
-    raw = base64.b64decode(parts[1])
-    return f"SHA256:{base64.b64encode(hashlib.sha256(raw).digest()).rstrip(b'=').decode()}"
+    if len(parts) >= 2 and parts[0].startswith("ssh-"):
+        raw = base64.b64decode(parts[1])
+        return f"SHA256:{base64.b64encode(hashlib.sha256(raw).digest()).rstrip(b'=').decode()}"
+    return ""
 
 
 def api_request(path: str, data=None, token=None, method="GET",

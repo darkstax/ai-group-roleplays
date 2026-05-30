@@ -78,7 +78,7 @@ async def passkey_register_options(
         user_id=str(user["id"]).encode(),
         user_display_name=user["username"],
         authenticator_selection=AuthenticatorSelectionCriteria(
-            resident_key=ResidentKeyRequirement.PREFERRED,
+            resident_key=ResidentKeyRequirement.REQUIRED,
             user_verification=UserVerificationRequirement.PREFERRED,
         ),
         exclude_credentials=exclude if exclude else None,

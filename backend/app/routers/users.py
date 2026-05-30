@@ -16,6 +16,7 @@ async def get_me(user: dict = Depends(get_current_user)):
         "role": user["role"],
         "totp_enabled": bool(user["totp_enabled"]),
         "passkey_enabled": bool(user["passkey_enabled"]),
+        "passkey_only_enabled": bool(user.get("passkey_only_enabled")),
     }
 
 

@@ -100,12 +100,18 @@
               <div v-if="expandedCharIds.has(char.id)" class="relay-settings-panel">
                 <div class="relay-settings-inner">
                   <el-form-item label="模型覆盖" class="relay-setting-item">
-                    <el-input
+                    <el-select
                       :model-value="getCharacterField(char, 'model') || ''"
                       @update:model-value="setCharacterField(char, 'model', $event || undefined)"
                       placeholder="跟随房间默认"
                       size="small"
-                    />
+                      filterable
+                      allow-create
+                      clearable
+                      style="width:100%"
+                    >
+                      <el-option v-for="m in allModelsGlobal" :key="m" :label="m" :value="m" />
+                    </el-select>
                   </el-form-item>
                   <el-form-item label="Temperature" class="relay-setting-item">
                     <div class="temp-slider-row">
@@ -184,8 +190,16 @@
           <el-input-number v-model="config.history_depth" :min="1" :max="20" controls-position="right" />
           <div class="form-tip">发送给 AI 的历史消息数量（1-20）</div>
         </el-form-item>
+        <el-form-item label="供应商">
+          <el-select v-model="config.provider_id" style="width:100%" filterable placeholder="选择服务商">
+            <el-option v-for="p in allProviders" :key="p.id" :value="p.id" :label="p.name" />
+          </el-select>
+          <div class="form-tip">选择 AI 模型服务商（需先在「提供商」页面配置 API Key）</div>
+        </el-form-item>
         <el-form-item label="AI 模型">
-          <el-input v-model="config.model" placeholder="deepseek-chat" />
+          <el-select v-model="config.model" style="width:100%" filterable allow-create clearable placeholder="deepseek-chat">
+            <el-option v-for="m in allModels" :key="m" :label="m" :value="m" />
+          </el-select>
           <div class="form-tip">所有角色共用的模型（可在角色卡中单独指定覆盖）</div>
         </el-form-item>
       </el-card>
@@ -248,6 +262,7 @@ interface RoomConfig {
   auto_relay: boolean
   character_ids: number[]
   world_book_ids: number[]
+  provider_id: string
   model: string
   thinking: boolean
   thinking_budget: number
@@ -263,6 +278,20 @@ const loading = ref(true)
 const saving = ref(false)
 const characters = ref<Character[]>([])
 const worldBooks = ref<WorldBook[]>([])
+const allProviders = ref<{id:string; name:string; models:string[]}[]>([])
+// Room-level models: filtered by selected provider
+const allModels = computed(() => {
+  const provider = allProviders.value.find(p => p.id === config.provider_id)
+  return provider?.models ?? []
+})
+// All models across all providers (for character-level override)
+const allModelsGlobal = computed(() => {
+  const set = new Set<string>()
+  for (const p of allProviders.value) {
+    for (const m of p.models ?? []) set.add(m)
+  }
+  return [...set].sort()
+})
 
 const form = reactive({ name: '' })
 
@@ -274,6 +303,7 @@ const config = reactive<RoomConfig>({
   auto_relay: true,
   character_ids: [],
   world_book_ids: [],
+  provider_id: 'deepseek',
   model: 'deepseek-chat',
   thinking: false,
   thinking_budget: 4096
@@ -376,6 +406,7 @@ async function loadRoom() {
         auto_relay: parsed.auto_relay ?? true,
         character_ids: parsed.character_ids || [],
         world_book_ids: parsed.world_book_ids || [],
+        provider_id: parsed.provider_id || 'deepseek',
         model: parsed.model || 'deepseek-chat',
         thinking: parsed.thinking ?? false,
         thinking_budget: parsed.thinking_budget ?? 4096
@@ -428,7 +459,8 @@ async function handleSave() {
 
 onMounted(async () => {
   try {
-    await Promise.all([loadCharacters(), loadWorldBooks()])
+    const [provRes] = await Promise.all([request('/providers').catch(() => ({providers:[]})), loadCharacters(), loadWorldBooks()])
+    allProviders.value = provRes.providers ?? []
     await loadRoom()
   } finally {
     loading.value = false

@@ -83,7 +83,9 @@
           </div>
         </el-form-item>
         <el-form-item label="模型">
-          <el-input v-model="form.model" placeholder="跟随房间默认" clearable />
+          <el-select v-model="form.model" placeholder="跟随房间默认" clearable filterable allow-create style="width:100%">
+            <el-option v-for="m in allModels" :key="m" :label="m" :value="m" />
+          </el-select>
         </el-form-item>
         <el-form-item label="温度 (Temperature)">
           <div class="flex items-center gap-4 w-full">
@@ -139,7 +141,9 @@
           </div>
         </el-form-item>
         <el-form-item label="模型">
-          <el-input v-model="editForm.model" placeholder="跟随房间默认" clearable />
+          <el-select v-model="editForm.model" placeholder="跟随房间默认" clearable filterable allow-create style="width:100%">
+            <el-option v-for="m in allModels" :key="m" :label="m" :value="m" />
+          </el-select>
         </el-form-item>
         <el-form-item label="温度 (Temperature)">
           <div class="flex items-center gap-4 w-full">
@@ -212,6 +216,7 @@ const { isMobile } = useResponsive()
 const characters = ref<Character[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const allModels = ref<string[]>([])
 
 // Create dialog state
 const showCreate = ref(false)
@@ -228,7 +233,20 @@ let importTarget: 'create' | 'edit' = 'create'
 async function fetchCharacters() {
   loading.value = true
   try {
-    characters.value = await request('/characters')
+    const [chars, provRes] = await Promise.all([
+      request('/characters'),
+      request('/providers').catch(() => ({providers:[]}))
+    ])
+    characters.value = chars
+    // Build models list from all providers' cached models + all characters
+    const modelSet = new Set<string>()
+    for (const p of (provRes.providers ?? [])) {
+      for (const m of (p.models ?? [])) modelSet.add(m)
+    }
+    for (const c of characters.value) {
+      if (c.model) modelSet.add(c.model)
+    }
+    allModels.value = [...modelSet].sort()
   } catch (e: any) {
     ElMessage.error(`加载失败: ${e.message}`)
   } finally {

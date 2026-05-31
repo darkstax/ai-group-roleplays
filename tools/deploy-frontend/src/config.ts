@@ -32,10 +32,21 @@ export interface AppConfig {
   verbose: boolean;
   /** Print what would be done without executing. */
   dryRun: boolean;
+  /** When true, emit machine-readable JSON output instead of human text. */
+  json: boolean;
+  /** Absolute path to the SSH private key used for deployment. */
+  keyPath: string;
+  /** Optional authentication token for the target server. */
+  token?: string;
 }
 
 const DEFAULT_SERVER = "https://chat.stxload.icu";
 const DEFAULT_DIST = "./frontend/dist";
+const DEFAULT_KEY_PATH = path.join(
+  process.env.USERPROFILE ?? process.env.HOME ?? "",
+  ".ssh",
+  "id_ed25519",
+);
 
 /**
  * Parse an argv-style array into an AppConfig.
@@ -46,6 +57,9 @@ const DEFAULT_DIST = "./frontend/dist";
  *   --skip-build      Skip frontend build
  *   --verbose         Enable debug logging
  *   --dry-run         Dry-run mode
+ *   --json            Emit JSON output
+ *   --key <path>      Path to SSH private key
+ *   --token <token>   Auth token for target server
  *
  * Unknown flags are silently ignored.
  */
@@ -57,12 +71,14 @@ export function buildConfigFromArgs(args: string[]): AppConfig {
     skipBuild: false,
     verbose: false,
     dryRun: false,
+    json: false,
+    keyPath: path.resolve(DEFAULT_KEY_PATH),
   };
 
   // Extract first positional argument as command (skip flags and their values).
   // Known boolean flags do NOT consume the next arg; all other -- flags do
   // (conservatively treating unknown flags as value-taking).
-  const BOOLEAN_FLAGS = new Set(['--skip-build', '--verbose', '--dry-run']);
+  const BOOLEAN_FLAGS = new Set(['--skip-build', '--verbose', '--dry-run', '--json']);
   let positionalArg: string | undefined;
   for (let i = 0; i < args.length; i++) {
     if (args[i].startsWith('--')) {
@@ -99,6 +115,19 @@ export function buildConfigFromArgs(args: string[]): AppConfig {
         break;
       case "--dry-run":
         cfg.dryRun = true;
+        break;
+      case "--json":
+        cfg.json = true;
+        break;
+      case "--key":
+        if (i + 1 < args.length) {
+          cfg.keyPath = path.resolve(args[++i]);
+        }
+        break;
+      case "--token":
+        if (i + 1 < args.length) {
+          cfg.token = args[++i];
+        }
         break;
       default:
         // silently ignore unknown flags

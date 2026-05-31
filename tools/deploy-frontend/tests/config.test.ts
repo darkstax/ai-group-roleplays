@@ -32,6 +32,11 @@ describe("buildConfigFromArgs", () => {
     expect(cfg.skipBuild).toBe(false);
     expect(cfg.verbose).toBe(false);
     expect(cfg.dryRun).toBe(false);
+    expect(cfg.json).toBe(false);
+    expect(cfg.keyPath).toBe(
+      path.join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".ssh", "id_ed25519")
+    );
+    expect(cfg.token).toBeUndefined();
   });
 
   it("sets skipBuild to true when --skip-build is present", () => {
@@ -47,6 +52,21 @@ describe("buildConfigFromArgs", () => {
   it("sets dryRun to true when --dry-run is present", () => {
     const cfg = buildConfigFromArgs(["--dry-run"]);
     expect(cfg.dryRun).toBe(true);
+  });
+
+  it("sets json to true when --json is present", () => {
+    const cfg = buildConfigFromArgs(["--json"]);
+    expect(cfg.json).toBe(true);
+  });
+
+  it("overrides keyPath via --key <path>", () => {
+    const cfg = buildConfigFromArgs(["--key", "/home/user/.ssh/custom_key"]);
+    expect(cfg.keyPath).toBe(path.resolve("/home/user/.ssh/custom_key"));
+  });
+
+  it("sets token via --token <value>", () => {
+    const cfg = buildConfigFromArgs(["--token", "my-secret-token"]);
+    expect(cfg.token).toBe("my-secret-token");
   });
 
   it("overrides server via --server <url>", () => {
@@ -67,11 +87,19 @@ describe("buildConfigFromArgs", () => {
       "https://custom.host",
       "--dist",
       "./build/output",
+      "--json",
+      "--key",
+      "/keys/deploy",
+      "--token",
+      "tok123",
     ]);
     expect(cfg.skipBuild).toBe(true);
     expect(cfg.verbose).toBe(true);
     expect(cfg.server).toBe("https://custom.host");
     expect(cfg.distDir).toBe(path.resolve("./build/output"));
+    expect(cfg.json).toBe(true);
+    expect(cfg.keyPath).toBe(path.resolve("/keys/deploy"));
+    expect(cfg.token).toBe("tok123");
   });
 
   it('extracts first positional argument as command', () => {

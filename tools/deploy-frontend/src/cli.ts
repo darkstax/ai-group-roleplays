@@ -12,7 +12,8 @@
  */
 import { resolveDefaultCommand } from "./index.js";
 
-const command = resolveDefaultCommand(process.argv.slice(2));
+const [, , rawCommand] = process.argv;
+const command = resolveDefaultCommand(rawCommand);
 
 // Placeholder – commands will be implemented in later tasks.
 console.log(`[deploy-frontend] command: ${command}`);

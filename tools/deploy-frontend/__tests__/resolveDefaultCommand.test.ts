@@ -1,24 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { resolveDefaultCommand } from "../src/index.js";
+import { resolveDefaultCommand } from "../src/config.js";
 
 describe("resolveDefaultCommand", () => {
-  it("returns 'full' when no arguments provided", () => {
-    expect(resolveDefaultCommand([])).toBe("full");
+  it("returns 'full' when no command provided", () => {
+    expect(resolveDefaultCommand(undefined)).toBe("full");
   });
 
-  it("returns 'full' when first arg is a flag (starts with -)", () => {
-    expect(resolveDefaultCommand(["--verbose"])).toBe("full");
-    expect(resolveDefaultCommand(["-v"])).toBe("full");
+  it("returns the explicit command when valid", () => {
+    expect(resolveDefaultCommand("build")).toBe("build");
+    expect(resolveDefaultCommand("deploy")).toBe("deploy");
+    expect(resolveDefaultCommand("status")).toBe("status");
+    expect(resolveDefaultCommand("restart")).toBe("restart");
+    expect(resolveDefaultCommand("verify")).toBe("verify");
+    expect(resolveDefaultCommand("full")).toBe("full");
   });
 
-  it("returns the explicit command when first arg is not a flag", () => {
-    expect(resolveDefaultCommand(["assets"])).toBe("assets");
-    expect(resolveDefaultCommand(["build"])).toBe("build");
-    expect(resolveDefaultCommand(["status", "--json"])).toBe("status");
-  });
-
-  it("returns 'full' for undefined/empty process.argv edge case", () => {
-    // process.argv.slice(2) on bare invocation yields []
-    expect(resolveDefaultCommand([])).toBe("full");
+  it("throws error for invalid command", () => {
+    expect(() => resolveDefaultCommand("--verbose")).toThrowError("Unknown command: --verbose");
+    expect(() => resolveDefaultCommand("-v")).toThrowError("Unknown command: -v");
+    expect(() => resolveDefaultCommand("assets")).toThrowError("Unknown command: assets");
   });
 });

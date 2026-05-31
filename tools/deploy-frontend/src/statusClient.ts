@@ -51,7 +51,7 @@ export interface StatusSummary {
  */
 export function summarizeStatus(status: FrontendStatusResponse): StatusSummary {
   const files = status.files ?? [];
-  const fileCount = files.length > 0 ? files.length : status.file_count;
+  const fileCount = status.files != null ? files.length : status.file_count;
   const hasIndex = files.includes("index.html");
 
   return {

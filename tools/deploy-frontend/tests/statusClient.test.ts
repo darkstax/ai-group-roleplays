@@ -101,7 +101,7 @@ describe("summarizeStatus", () => {
     expect(summary.fileCount).toBe(1);
   });
 
-  it("uses files.length for fileCount when provided", () => {
+  it("uses files.length for fileCount when files array is present", () => {
     const response: FrontendStatusResponse = {
       status: "ok",
       files: ["index.html", "main.js"],
@@ -111,7 +111,18 @@ describe("summarizeStatus", () => {
     expect(summary.fileCount).toBe(2);
   });
 
-  it("falls back to file_count when files is missing", () => {
+  it("uses files.length=0 for fileCount when files is explicitly empty", () => {
+    const response: FrontendStatusResponse = {
+      status: "ok",
+      files: [],
+      file_count: 999, // stale server count
+    };
+    const summary = summarizeStatus(response);
+    expect(summary.fileCount).toBe(0);
+    expect(summary.valid).toBe(false);
+  });
+
+  it("falls back to file_count when files field is absent", () => {
     const response: FrontendStatusResponse = {
       status: "ok",
       file_count: 5,

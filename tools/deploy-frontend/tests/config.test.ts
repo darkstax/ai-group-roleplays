@@ -24,10 +24,11 @@ describe("resolveDefaultCommand", () => {
 });
 
 describe("buildConfigFromArgs", () => {
-  it("returns defaults when no args provided", () => {
+  it('returns defaults when no args provided', () => {
     const cfg = buildConfigFromArgs([]);
-    expect(cfg.server).toBe("https://chat.stxload.icu");
-    expect(cfg.distDir).toBe(path.resolve("./frontend/dist"));
+    expect(cfg.command).toBe('full');
+    expect(cfg.server).toBe('https://chat.stxload.icu');
+    expect(cfg.distDir).toBe(path.resolve('./frontend/dist'));
     expect(cfg.skipBuild).toBe(false);
     expect(cfg.verbose).toBe(false);
     expect(cfg.dryRun).toBe(false);
@@ -73,7 +74,23 @@ describe("buildConfigFromArgs", () => {
     expect(cfg.distDir).toBe(path.resolve("./build/output"));
   });
 
-  it("ignores unknown flags", () => {
+  it('extracts first positional argument as command', () => {
+    const cfg = buildConfigFromArgs(['build']);
+    expect(cfg.command).toBe('build');
+  });
+
+  it('resolves positional command among flags', () => {
+    const cfg = buildConfigFromArgs(['--verbose', 'deploy', '--dry-run']);
+    expect(cfg.command).toBe('deploy');
+    expect(cfg.verbose).toBe(true);
+    expect(cfg.dryRun).toBe(true);
+  });
+
+  it('throws on invalid positional command', () => {
+    expect(() => buildConfigFromArgs(['bogus'])).toThrowError('Unknown command: bogus');
+  });
+
+  it('ignores unknown flags without affecting command resolution', () => {
     const cfg = buildConfigFromArgs(["--unknown-flag", "value"]);
     expect(cfg.server).toBe("https://chat.stxload.icu");
     expect(cfg.skipBuild).toBe(false);

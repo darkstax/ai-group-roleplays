@@ -38,12 +38,16 @@
 
 检测到超过 65% 阈值 → 先 `/remember` → 再 `/compact`。
 
-### 3. 修改前端文件后优先走 SCP 热更新，而非重建 Docker
+### 3. 修改前端文件后优先走 CLI 热部署，而非重建 Docker
 
 ```bash
 cd frontend && npm run build
-scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/
+cd ../tools/deploy-frontend && npm run dev -- full --skip-build
 ```
+
+或 Python 备选：`python tools/frontend_deploy.py deploy --dist ./frontend/dist`
+
+Fallback SCP：`scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/`
 
 **仅修改 `backend/`、`Dockerfile`、`nginx/`、`docker-compose.yml` 时才需要 Docker 重建。**
 

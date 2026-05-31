@@ -144,6 +144,9 @@ async function saveApiKey(apiKey: string) {
     const salt = localStorage.getItem('salt')
     if (!salt) { ElMessage.error('salt 丢失'); return }
     await request('/users/me/blob', { method: 'PUT', body: JSON.stringify({ encrypted_blob: encrypted, salt, iv }) })
+    // 同步更新 localStorage，确保其他页面（如 ChatView）能立即读到
+    localStorage.setItem('encrypted_blob', encrypted)
+    localStorage.setItem('iv', iv)
     apiKeys[selectedId.value] = apiKey
     ElMessage.success('API Key 已保存')
   } catch (e: any) { ElMessage.error('保存失败: ' + e.message) }
@@ -186,11 +189,14 @@ async function persistCustomProviders() {
   try {
     const blob = await crypto.tryRestore()
     if (!blob) return
-    const updatedBlob = { ...blob, custom_providers: customProviders.value }
+    const updatedBlob = { ...blob, custom_providers: customProviders.value, api_keys: { ...(blob.api_keys ?? {}), ...apiKeys } }
     const { encrypted, iv } = await crypto.encryptData(updatedBlob)
     const salt = localStorage.getItem('salt')
     if (!salt) return
     await request('/users/me/blob', { method: 'PUT', body: JSON.stringify({ encrypted_blob: encrypted, salt, iv }) })
+    // 同步更新 localStorage
+    localStorage.setItem('encrypted_blob', encrypted)
+    localStorage.setItem('iv', iv)
   } catch {}
 }
 </script>

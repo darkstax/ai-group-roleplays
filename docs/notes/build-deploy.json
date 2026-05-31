@@ -34,9 +34,11 @@
   },
   "deployFlow": {
     "frontendOnly": {
-      "method": "本地 npm run build → scp dist/ 到服务器 → 无需 Docker 重建",
-      "note": "当前 frontend_deploy.py 有 bug，现在直接用 SCP 到 /dockerData/ai-group-chat/frontend-dist/",
-      "timeEstimate": "~10s"
+      "primary": "cd tools/deploy-frontend && npm run dev -- full --skip-build",
+      "description": "deploy-frontend CLI（Node.js 20+，零外部依赖）",
+      "pythonFallback": "python tools/frontend_deploy.py deploy --dist ./frontend/dist",
+      "scpFallback": "scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/",
+      "timeEstimate": "~15s"
     },
     "backendOrFull": {
       "method": "本地 docker compose build → docker save | ssh root@106.52.167.137 docker load → ssh docker compose down && up -d",
@@ -54,7 +56,8 @@
     "dockerDataPath": "/dockerData/ai-group-chat/",
     "volumes": {
       "data": "./data:/app/data (SQLite 持久化)",
-      "noFrontendVolume": "前端 dist 内嵌在镜像中，非 volume 挂载"
+      "frontendDist": "./frontend/dist:/app/frontend/dist (SCP/CLI 热部署)",
+      "note": "前端 dist 已 volume 挂载，CLI 上传后无需 Docker 重建即可生效"
     }
   }
 }

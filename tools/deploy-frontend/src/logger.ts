@@ -45,3 +45,13 @@ export const logger = {
     console.error(fmt("[ERROR]", msg));
   },
 };
+
+/** Convenience: log an area-tagged message at info level. */
+export function log(area: string, msg: string): void {
+  console.log(`[${area}] ${msg}`);
+}
+
+/** Convenience: log an area-tagged message at error level. */
+export function error(area: string, msg: string): void {
+  console.error(`[${area}] ${msg}`);
+}

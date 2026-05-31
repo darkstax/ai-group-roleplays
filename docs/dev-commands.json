@@ -15,25 +15,55 @@
     "preview": "cd frontend && npm run preview"
   },
   "frontendDeploy": {
-    "description": "前端热更新（修改仅前端时使用，避免 Docker 重建）",
-    "steps": [
-      "cd frontend && npm run build",
-      "cd .. && python tools/frontend_deploy.py deploy --dist ./frontend/dist"
-    ],
-    "singleFile": "python tools/frontend_deploy.py put assets/index-abc123.css",
-    "status": "python tools/frontend_deploy.py status",
+    "description": "前端热更新（推荐 CLI，零依赖 Node.js）",
+    "_primary": {
+      "full": "cd tools/deploy-frontend && npm run dev -- full",
+      "fullSkipBuild": "cd tools/deploy-frontend && npm run dev -- full --skip-build",
+      "deploy": "cd tools/deploy-frontend && npm run dev -- deploy",
+      "status": "cd tools/deploy-frontend && npm run dev -- status",
+      "verify": "cd tools/deploy-frontend && npm run dev -- full --verify",
+      "fullRestart": "cd tools/deploy-frontend && npm run dev -- full --restart",
+      "dryRun": "cd tools/deploy-frontend && npm run dev -- full --dry-run",
+      "help": "cd tools/deploy-frontend && npm run dev -- --help"
+    },
+    "_python": {
+      "description": "Python 版备选（需 cryptography）",
+      "full": "python tools/frontend_deploy.py deploy --dist ./frontend/dist",
+      "singleFile": "python tools/frontend_deploy.py put assets/index-abc123.css",
+      "status": "python tools/frontend_deploy.py status"
+    },
     "env": {
       "SSH_KEY_PATH": "SSH 私钥路径（默认 ~/.ssh/id_ed25519）",
       "SSH_SERVER": "服务器地址（默认 https://chat.stxload.icu）",
-      "SSH_KEY_PASSWORD": "私钥密码（加密私钥时使用）"
+      "SSH_KEY_PASSWORD": "私钥密码（加密私钥时使用）",
+      "SSH_KEY_PASSPHRASE": "CLI 版 passphrase（等同于 SSH_KEY_PASSWORD）"
     },
     "fallback": "scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/"
   },
   "frontendCli": {
-    "dev": "cd tools/deploy-frontend && npm install && npm run dev",
+    "description": "deploy-frontend CLI（Windows 独立部署工具，Node.js 20+）",
+    "install": "cd tools/deploy-frontend && npm install",
+    "dev": "cd tools/deploy-frontend && npm run dev",
     "test": "cd tools/deploy-frontend && npm run test",
-    "typecheck": "cd tools/deploy-frontend && npm run typecheck",
-    "defaultRun": "cd tools/deploy-frontend && npm run dev -- full"
+    "typecheck": "cd tools/deploy-frontend && npx tsc --noEmit",
+    "flags": {
+      "--server <url>": "目标服务器（默认 https://chat.stxload.icu）",
+      "--dist <path>": "前端 dist 目录（默认 ./frontend/dist）",
+      "--skip-build": "跳过 npm run build",
+      "--key <path>": "SSH 私钥路径",
+      "--key-passphrase <pw>": "SSH 私钥密码",
+      "--token <jwt>": "直接用已有 elevated admin JWT",
+      "--verify": "部署后 HTTP 健康检查",
+      "--verify-url <url>": "验证 URL",
+      "--expect-status <code>": "期望 HTTP 状态码（默认 200）",
+      "--restart": "部署后 docker restart 容器",
+      "--container <name>": "容器名（默认 ai-group-chat）",
+      "--json": "JSON 输出",
+      "--verbose": "调试输出",
+      "--dry-run": "只打印计划不执行"
+    },
+    "commands": ["full（默认）| build | deploy | status | restart | verify"],
+    "seaBuild": "node scripts/build-sea.mjs （打包为 .exe，需 postject）"
   },
   "docker": {
     "description": "仅后端或全栈修改时使用",

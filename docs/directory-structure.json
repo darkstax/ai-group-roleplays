@@ -57,15 +57,15 @@
     },
     "data": "SQLite 数据（gitignore）",
     "docs": {
-      "CODEMAPS": "代码地图（14 个 JS 模块）",
-      "notes": "开发注意事项（8 个 JSON 文件）",
+      "notes": "开发注意事项",
       "superpowers": "设计文档和实施计划"
     },
     "tools": {
-      "frontend_deploy.py": "前端热更新部署脚本",
-      "ssh_debug.py": "SSH 密钥调试工具"
+      "frontend_deploy.py": "前端热更新部署脚本（Python）",
+      "ssh_debug.py": "SSH 密钥调试工具（Python）",
+      "deploy-frontend": "前端热部署 CLI（Node.js/TypeScript，零依赖）"
     },
-    "docker-compose.yml": "Docker Compose 编排",
+    "docker-compose.yml": "Docker Compose 编排（含 frontend-dist volume 挂载）",
     "Dockerfile": "多阶段构建（前端 build → 后端 + 静态文件）",
     "build.sh": "一键构建脚本",
     ".env": "SECRET_KEY + ADMIN_MASTER_KEY"

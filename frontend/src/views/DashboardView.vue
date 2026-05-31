@@ -103,16 +103,16 @@
           <template #header><span class="font-semibold">快速操作</span></template>
           <div class="quick-actions">
             <el-button class="quick-btn" @click="$router.push('/rooms')">
-              <el-icon class="mr-2"><Plus /></el-icon>创建新房间
+              <el-icon size="18" class="mr-2"><Plus /></el-icon>创建新房间
             </el-button>
             <el-button class="quick-btn" @click="$router.push('/library/characters')">
-              <el-icon class="mr-2"><User /></el-icon>管理角色卡
+              <el-icon size="18" class="mr-2"><User /></el-icon>管理角色卡
             </el-button>
             <el-button class="quick-btn" @click="$router.push('/library/worldbooks')">
-              <el-icon class="mr-2"><Collection /></el-icon>管理世界书
+              <el-icon size="18" class="mr-2"><Collection /></el-icon>管理世界书
             </el-button>
             <el-button class="quick-btn" @click="$router.push('/providers')">
-              <el-icon class="mr-2"><Connection /></el-icon>配置服务商
+              <el-icon size="18" class="mr-2"><Connection /></el-icon>配置服务商
             </el-button>
           </div>
         </el-card>
@@ -122,10 +122,10 @@
           <template #header><span class="font-semibold">管理后台</span></template>
           <div class="quick-actions">
             <el-button class="quick-btn" @click="$router.push('/admin/invites')">
-              <el-icon class="mr-2"><Tickets /></el-icon>邀请码管理
+              <el-icon size="18" class="mr-2"><Tickets /></el-icon>邀请码管理
             </el-button>
             <el-button class="quick-btn" @click="$router.push('/admin/users')">
-              <el-icon class="mr-2"><User /></el-icon>用户管理
+              <el-icon size="18" class="mr-2"><User /></el-icon>用户管理
             </el-button>
           </div>
         </el-card>

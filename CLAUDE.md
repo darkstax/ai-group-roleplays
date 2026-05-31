@@ -8,13 +8,28 @@
 
 **部署地址**：`chat.stxload.icu`（腾讯云 Lighthouse 2C/2G → EdgeOne CDN → Nginx 反代 → Docker）
 
-## 文档索引
+## 知识图谱（code-review-graph）
 
-所有详细参考文档已拆分到 `docs/` 下：
+**本项目已配备代码知识图谱，探索代码时优先使用 MCP 工具，不要手动 Grep/Glob/Read。**
+
+| 需求 | 使用 |
+|------|------|
+| 理解整体架构 | `get_architecture_overview` |
+| 查找函数/类 | `semantic_search_nodes` |
+| 追踪调用关系 | `query_graph` (callers_of / callees_of / imports_of) |
+| 代码审查 | `detect_changes` + `get_review_context` |
+| 影响分析 | `get_impact_radius` + `get_affected_flows` |
+| 执行路径 | `list_flows` + `get_flow` |
+| 社区/模块 | `list_communities` + `get_community` |
+
+图谱覆盖：90 文件 / 547 节点 / 4562 边 / 75 执行流 / 12 社区，含前后端全部模块（含 `tools/deploy-frontend/`）。
+
+修改代码后图谱自动增量更新。仅在图谱未覆盖时才回退到 Grep/Glob/Read。
+
+## 文档索引
 
 | 类别 | 路径 | 内容 |
 |------|------|------|
-| 代码地图 (14 JS) | `docs/CODEMAPS/*.js` | 函数签名、路由端点、数据流 — **修改代码前先读** |
 | 目录结构 | `docs/directory-structure.json` | 完整项目文件树 |
 | API 路由 | `docs/api-routes.json` | 全部 API 端点（方法/路径/说明/权限） |
 | 数据库表 | `docs/database-tables.json` | 6 张表的字段和备注 + 迁移说明 |

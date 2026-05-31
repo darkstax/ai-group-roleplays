@@ -1,26 +1,13 @@
 #!/usr/bin/env python3
-"""Frontend hot-deploy CLI - uses SSH key auth to push frontend to server.
+"""Frontend hot-deploy CLI: use SSH key auth to push frontend to server.
 
 Usage:
-  python frontend_deploy.py status
-  python frontend_deploy.py put assets/index-abc123.css
-  python frontend_deploy.py deploy --dist ./frontend/dist
+  python tools/frontend_deploy.py deploy --dist ./frontend/dist
 """
-import argparse
-import base64
-import hashlib
-import json
-import logging
-import os
-import ssl
-import sys
-import tarfile
-import urllib.request
-import urllib.error
+import argparse, base64, hashlib, json, logging, os, ssl, sys, tarfile, urllib.request, urllib.error
 from getpass import getpass
 from io import BytesIO
 from pathlib import Path
-
 from cryptography.hazmat.primitives.serialization import load_ssh_private_key
 
 # Windows: force UTF-8 I/O
@@ -76,7 +63,11 @@ def do_ssh_auth() -> str:
     fp = get_fingerprint(kp)
     resp = api_request("/api/auth/ssh/challenge", {"fingerprint": fp})
     cb = base64.b64decode(resp["challenge"])
-    pw = os.environ.get("SSH_KEY_PASSWORD", "").encode()
+    pw_val = os.environ.get("SSH_KEY_PASSWORD", "")
+    if isinstance(pw_val, bytes):
+        pw = pw_val
+    else:
+        pw = pw_val.encode()
     with open(kp, "rb") as f:
         kd = f.read()
     try:

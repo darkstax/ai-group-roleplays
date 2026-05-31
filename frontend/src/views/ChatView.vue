@@ -149,6 +149,13 @@ let characterCardsMap: Record<string, any> = {}
 let msgKeyCounter = 0
 let abortController: AbortController | null = null
 
+function toHeaderValue(value: string): string {
+  try {
+    return encodeURIComponent(value).replace(/%([0-9A-F]{2})/g, (_, p1) => String.fromCharCode(parseInt(p1, 16)))
+  } catch {
+    return value
+  }
+}
 const showMoreMenu = ref(false)
 
 const isDeepseekV4 = computed(() => defaultModel.value.includes('deepseek-v4'))
@@ -226,11 +233,18 @@ onMounted(async () => {
 
 async function loadMessages() {
   const msgs = await request(`/rooms/${roomId}/messages`)
-  messages.value = await Promise.all(msgs.map(async (m: any) => ({
-    ...m,
-    _key: ++msgKeyCounter,
-    content: m.iv ? (() => { try { const d = crypto.decrypt(m.content, m.iv, crypto.derivedKey!); return d.then(t => JSON.parse(t)).catch(() => d); } catch { return crypto.decrypt(m.content, m.iv, crypto.derivedKey!); } })() : m.content,
-  })))
+  messages.value = await Promise.all(msgs.map(async (m: any) => {
+    let content = m.content
+    if (m.iv) {
+      const decrypted = await crypto.decrypt(m.content, m.iv, crypto.derivedKey!)
+      try {
+        content = JSON.parse(decrypted)
+      } catch {
+        content = decrypted
+      }
+    }
+    return { ...m, _key: ++msgKeyCounter, content }
+  }))
   scrollToBottom()
 }
 
@@ -390,6 +404,7 @@ async function triggerRelay() {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${auth.token}`,
         'X-Api-Key': apiKey,
+        'X-Provider-Id': toHeaderValue(providerId),
       },
       body: JSON.stringify({ config: configWithThinking, history, provider_id: providerId, base_url: baseUrl }),
       signal: abortController.signal,

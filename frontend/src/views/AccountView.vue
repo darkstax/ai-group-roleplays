@@ -113,7 +113,7 @@
           添加更多 Passkey
         </el-button>
 
-        <template>
+        <div class="mt-4">
           <el-divider />
           <div class="flex items-center justify-between">
             <div>
@@ -125,7 +125,7 @@
             </div>
             <el-switch v-model="passkeyOnly" :loading="passkeyOnlyLoading" @change="handlePasskeyOnlyToggle" />
           </div>
-        </template>
+        </div>
       </template>
 
       <template v-else>

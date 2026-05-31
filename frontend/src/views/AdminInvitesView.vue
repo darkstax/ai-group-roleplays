@@ -109,7 +109,7 @@ import { useApi } from '../composables/useApi'
 import { useResponsive } from '../composables/useResponsive'
 import { useAuthStore } from '../stores/auth'
 import { loginWithPasskey } from '../utils/webauthn'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
 const { request } = useApi()
@@ -159,13 +159,14 @@ async function doElevate() {
     } else if (elevateMethod.value === 'password') {
       body.password = elevatePassword.value
     } else if (elevateMethod.value === 'passkey') {
-      const options = await request('/auth/passkey/elevation/options', { method: 'POST' })
+      const options = await request('/auth/passkey/elevation/options', { method: 'POST', autoLogout: false })
       const credential = await loginWithPasskey(options)
       body.passkey_credential = credential
     }
     const data = await request('/auth/admin/upgrade', {
       method: 'POST',
       body: JSON.stringify(body),
+      autoLogout: false,
     })
     const newToken = typeof data.token === 'string' ? data.token : data.token?.token
     if (newToken) {
@@ -182,7 +183,15 @@ async function doElevate() {
       pendingAction = null
     }
   } catch (err: any) {
-    ElMessage.error('提权失败: ' + (err.message || '密码错误'))
+    if (err.message === '登录已过期，请重新登录') {
+      ElMessageBox.confirm('会话已失效，请重新登录后再试。', '提示', {
+        confirmButtonText: '重新登录',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }).then(() => { auth.logout(); window.location.href = '/login' }).catch(() => {})
+    } else {
+      ElMessage.error('提权失败: ' + (err.message || '密码错误'))
+    }
   } finally {
     elevating.value = false
   }

@@ -144,7 +144,8 @@ async def admin_upgrade(
         return {"token": token, "already_elevated": True}
 
     current_method = user.get("auth_method")
-    if req.method == current_method:
+    # Passkey 本身就是强认证（持有+生物识别），允许同方式提权
+    if req.method == current_method and req.method != "passkey":
         raise HTTPException(400, "Must use a different factor than login method")
 
     full_user = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (user["id"],))
@@ -189,8 +190,10 @@ async def admin_upgrade(
         if not matched_cred:
             raise HTTPException(401, "Credential not found")
 
-        rp_id = request.headers.get("host", "localhost").split(":")[0]
-        origin = f"{request.url.scheme}://{request.headers.get('host', 'localhost')}"
+        host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost"))
+        rp_id = host.split(":")[0]
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        origin = f"{proto}://{host}"
 
         try:
             verify_authentication_response(
@@ -230,7 +233,8 @@ async def passkey_elevation_options(
     if not existing_creds:
         raise HTTPException(400, "No passkey registered")
 
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost"))
+    rp_id = host.split(":")[0]
     allow = [
         PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
         for c in existing_creds

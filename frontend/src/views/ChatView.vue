@@ -74,7 +74,7 @@
 
     <!-- Input -->
     <div class="flex gap-2">
-      <el-input v-model="inputText" :placeholder="inputPlaceholder" @keydown="handleKeydown" :disabled="relaying" class="flex-1" />
+      <el-input v-model="inputText" type="textarea" :rows="2" :placeholder="inputPlaceholder" @keydown="handleKeydown" :disabled="relaying" class="flex-1" />
       <el-button type="primary" @click="sendMessage" :loading="relaying">发送</el-button>
     </div>
 
@@ -229,7 +229,7 @@ async function loadMessages() {
   messages.value = await Promise.all(msgs.map(async (m: any) => ({
     ...m,
     _key: ++msgKeyCounter,
-    content: m.iv ? await crypto.decrypt(m.content, m.iv, crypto.derivedKey!) : m.content,
+    content: m.iv ? (() => { try { const d = crypto.decrypt(m.content, m.iv, crypto.derivedKey!); return d.then(t => JSON.parse(t)).catch(() => d); } catch { return crypto.decrypt(m.content, m.iv, crypto.derivedKey!); } })() : m.content,
   })))
   scrollToBottom()
 }

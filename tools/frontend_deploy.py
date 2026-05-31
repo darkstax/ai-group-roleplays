@@ -23,6 +23,11 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.serialization import load_ssh_private_key
 
+# Windows: force UTF-8 I/O
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 logging.basicConfig(format="%(levelname)s: %(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -61,7 +66,8 @@ def api_request(path: str, data=None, token=None, method="GET",
         content = resp.read()
         return json.loads(content) if "application/json" in ct else content
     except urllib.error.HTTPError as e:
-        logger.error("HTTP %d: %s", e.code, e.read().decode(errors="ignore")[:200])
+        err_body = e.read().decode(errors="ignore")[:200]
+        logger.error("HTTP %d: %s", e.code, err_body)
         sys.exit(1)
 
 

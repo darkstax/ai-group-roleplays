@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import path from "node:path";
 import { resolveDefaultCommand, buildConfigFromArgs } from "../src/config.js";
-import type { AppConfig } from "../src/config.js";
 
 describe("resolveDefaultCommand", () => {
   it("returns 'full' when no command provided", () => {

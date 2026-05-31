@@ -1,0 +1,21 @@
+{
+  "name": "@ai-group-roleplays/deploy-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "deploy-frontend": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "tsx src/cli.ts"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.3",
+    "vitest": "^3.2.1",
+    "tsx": "^4.19.4",
+    "@types/node": "^22.15.21"
+  }
+}

@@ -29,6 +29,12 @@
     },
     "fallback": "scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/"
   },
+  "frontendCli": {
+    "dev": "cd tools/deploy-frontend && npm install && npm run dev",
+    "test": "cd tools/deploy-frontend && npm run test",
+    "typecheck": "cd tools/deploy-frontend && npm run typecheck",
+    "defaultRun": "cd tools/deploy-frontend && npm run dev -- full"
+  },
   "docker": {
     "description": "仅后端或全栈修改时使用",
     "normalBuild": "docker compose build && docker compose up -d",

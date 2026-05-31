@@ -37,8 +37,8 @@ export function run(args: string[]): AppConfig {
   if (config.dryRun) {
     const plan = buildFullPlan({
       skipBuild: config.skipBuild,
-      restart: false,
-      verify: false,
+      restart: config.command === 'restart',
+      verify: config.command === 'verify',
     });
 
     const output = {

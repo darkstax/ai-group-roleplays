@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { run } from "../src/cli.js";
+import { setVerbose } from "../src/logger.js";
 
 // ---------------------------------------------------------------------------
 // Capture console.log output for dry-run assertions
@@ -12,6 +13,7 @@ beforeEach(() => {
 
 afterEach(() => {
   logSpy.mockRestore();
+  setVerbose(false);
 });
 
 describe("run()", () => {

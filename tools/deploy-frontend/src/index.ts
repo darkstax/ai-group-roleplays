@@ -1,2 +1,2 @@
-export type { CommandName } from './config'
-export { resolveDefaultCommand } from './config'
+export type { CommandName } from './config.js'
+export { resolveDefaultCommand } from './config.js'

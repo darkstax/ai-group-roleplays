@@ -1071,7 +1071,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_server() -> str:
-    return os.environ.get("SSH_SERVER", "https://chat.stxload.icu").rstrip("/")
+    return os.environ.get("SSH_SERVER", "https://chat.example.com").rstrip("/")
 
 
 def get_key_path() -> str:

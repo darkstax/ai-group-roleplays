@@ -102,7 +102,7 @@ deploy-frontend.exe verify
 #### 全局参数
 
 - `--server`
-  - 默认 `https://chat.stxload.icu`
+  - 默认 `https://chat.example.com`
 - `--key`
   - 默认 `~/.ssh/id_ed25519`
 - `--token`
@@ -129,7 +129,7 @@ deploy-frontend.exe verify
 #### verify 参数
 
 - `--verify-url`
-  - 默认 `https://chat.stxload.icu/`
+  - 默认 `https://chat.example.com/`
 - `--expect-status`
   - 默认 `200`
 
@@ -180,7 +180,7 @@ deploy-frontend.exe verify
 #### restart
 
 ```text
-ssh root@106.52.167.137 "docker cp .../. container:/app/frontend/dist && docker restart container"
+ssh root@<server-ip> "docker cp .../. container:/app/frontend/dist && docker restart container"
 ```
 
 #### verify

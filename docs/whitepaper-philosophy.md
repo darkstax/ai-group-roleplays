@@ -1,6 +1,6 @@
 # AI Group Roleplays 理念白皮书
 
-> **版本**: 1.0 · **日期**: 2026-06-04 · **域名**: chat.stxload.icu
+> **版本**: 1.0 · **日期**: 2026-06-04 · **域名**: chat.example.com
 
 ---
 

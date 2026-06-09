@@ -6,7 +6,7 @@
 
 **定位**：比 SillyTavern 简单，比 Character.AI 开放 — 自备 API Key、自备角色卡的轻量群聊工具。
 
-**部署地址**：`chat.stxload.icu`（腾讯云 Lighthouse 2C/2G → EdgeOne CDN → Nginx 反代 → Docker）
+**部署地址**：`chat.example.com`（腾讯云 Lighthouse 2C/2G → EdgeOne CDN → Nginx 反代 → Docker）
 
 ## 知识图谱（code-review-graph）
 
@@ -62,7 +62,7 @@ cd ../tools/deploy-frontend && npm run dev -- full --skip-build
 
 或 Python 备选：`python tools/frontend_deploy.py deploy --dist ./frontend/dist`
 
-Fallback SCP：`scp -r frontend/dist/* root@106.52.167.137:/dockerData/ai-group-chat/frontend-dist/`
+Fallback SCP：`scp -r frontend/dist/* root@<server-ip>:/dockerData/ai-group-chat/frontend-dist/`
 
 **仅修改 `backend/`、`Dockerfile`、`nginx/`、`docker-compose.yml` 时才需要 Docker 重建。**
 

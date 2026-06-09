@@ -202,7 +202,7 @@ describe('buildConfigFromArgs', () => {
   it('returns default config for no args', () => {
     const cfg = buildConfigFromArgs([])
     expect(cfg.command).toBe('full')
-    expect(cfg.server).toBe('https://chat.stxload.icu')
+    expect(cfg.server).toBe('https://chat.example.com')
     expect(cfg.distDir.endsWith('frontend/dist')).toBe(true)
     expect(cfg.skipBuild).toBe(false)
     expect(cfg.json).toBe(false)
@@ -285,13 +285,13 @@ export function buildConfigFromArgs(argv: string[]): AppConfig {
 
   const hasFlag = (name: string) => args.includes(name)
 
-  const server = getArg('--server') || 'https://chat.stxload.icu'
+  const server = getArg('--server') || 'https://chat.example.com'
   const keyPath = getArg('--key') || path.join(process.env.USERPROFILE || process.env.HOME || '.', '.ssh', 'id_ed25519')
   const distDir = path.resolve(getArg('--dist') || './frontend/dist')
   const token = getArg('--token')
   const skipBuild = hasFlag('--skip-build')
   const json = hasFlag('--json')
-  const verifyUrl = getArg('--verify-url') || 'https://chat.stxload.icu/'
+  const verifyUrl = getArg('--verify-url') || 'https://chat.example.com/'
   const expectStatus = Number(getArg('--expect-status') || '200') || 200
   const container = getArg('--container') || 'ai-group-chat'
   const remoteDist = getArg('--remote-dist') || '/dockerData/ai-group-chat/frontend-dist'

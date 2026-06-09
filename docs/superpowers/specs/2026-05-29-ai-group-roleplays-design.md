@@ -115,14 +115,14 @@ AI_Group_Roleplays/
 
 ```
 Nginx 反代配置:
-  chat.stxload.icu → 127.0.0.1:8000 (FastAPI)
+  chat.example.com → 127.0.0.1:8000 (FastAPI)
 
 Docker 容器:
   ai-group-chat (端口 8000)
   数据卷: ./data → /app/data (SQLite + providers.json)
 
 EdgeOne 加速域名:
-  chat.stxload.icu → CNAME → EdgeOne
+  chat.example.com → CNAME → EdgeOne
 ```
 
 ---
@@ -760,7 +760,7 @@ services:
 ```nginx
 server {
     listen 443 ssl;
-    server_name chat.stxload.icu;
+    server_name chat.example.com;
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -781,7 +781,7 @@ server {
 
 ### 9.3 EdgeOne
 
-- 添加加速域名 `chat.stxload.icu`
+- 添加加速域名 `chat.example.com`
 - DNSPod 添加 CNAME 记录
 - 申请免费 SSL 证书
 

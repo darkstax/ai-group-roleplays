@@ -27,7 +27,7 @@ describe("buildConfigFromArgs", () => {
   it('returns defaults when no args provided', () => {
     const cfg = buildConfigFromArgs([]);
     expect(cfg.command).toBe('full');
-    expect(cfg.server).toBe('https://chat.stxload.icu');
+    expect(cfg.server).toBe('https://chat.example.com');
     expect(cfg.distDir).toBe(path.resolve('./frontend/dist'));
     expect(cfg.skipBuild).toBe(false);
     expect(cfg.verbose).toBe(false);
@@ -120,7 +120,7 @@ describe("buildConfigFromArgs", () => {
 
   it('ignores unknown flags without affecting command resolution', () => {
     const cfg = buildConfigFromArgs(["--unknown-flag", "value"]);
-    expect(cfg.server).toBe("https://chat.stxload.icu");
+    expect(cfg.server).toBe("https://chat.example.com");
     expect(cfg.skipBuild).toBe(false);
   });
 });

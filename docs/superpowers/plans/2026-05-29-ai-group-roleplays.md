@@ -91,7 +91,7 @@ AI_Group_Roleplays/
 │   └── tsconfig.json
 ├── docker-compose.yml
 ├── nginx/
-│   └── chat.stxload.icu.conf
+│   └── chat.example.com.conf
 └── docs/
     ├── superpowers/specs/2026-05-29-ai-group-roleplays-design.md
     └── superpowers/plans/2026-05-29-ai-group-roleplays.md
@@ -2731,7 +2731,7 @@ git commit -m "feat: stub views for characters, world books, providers, account,
 
 **Files:**
 - Create: `docker-compose.yml`
-- Create: `nginx/chat.stxload.icu.conf`
+- Create: `nginx/chat.example.com.conf`
 
 - [ ] **Step 1: Create docker-compose.yml**
 
@@ -2756,11 +2756,11 @@ services:
 ```nginx
 server {
     listen 443 ssl;
-    server_name chat.stxload.icu;
+    server_name chat.example.com;
 
     # EdgeOne handles SSL, this receives proxied requests
-    ssl_certificate /etc/nginx/ssl/chat.stxload.icu.pem;
-    ssl_certificate_key /etc/nginx/ssl/chat.stxload.icu.key;
+    ssl_certificate /etc/nginx/ssl/chat.example.com.pem;
+    ssl_certificate_key /etc/nginx/ssl/chat.example.com.key;
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -2811,13 +2811,13 @@ docker compose up -d
 - [ ] **Step 3: Verify first admin setup**
 
 1. Check container logs: `docker logs ai-group-chat` — look for the setup token
-2. Visit `http://106.52.167.137:8000/setup?token=<token>`
+2. Visit `http://xxx.xxx.xxx.xxx:8000/setup?token=<token>`
 3. Create admin account
 4. Verify redirect to dashboard
 
 - [ ] **Step 4: Configure domain (after admin setup)**
 
-1. DNSPod: Add CNAME record `chat.stxload.icu`
+1. DNSPod: Add CNAME record `chat.example.com`
 2. EdgeOne: Add acceleration domain
 3. Upload Nginx config to server
 4. Restart Nginx

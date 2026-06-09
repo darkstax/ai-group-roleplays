@@ -70,7 +70,7 @@ describe("run()", () => {
 
   it("defaults config fields when no flags given", () => {
     const cfg = run([]);
-    expect(cfg.server).toBe("https://chat.stxload.icu");
+    expect(cfg.server).toBe("https://chat.example.com");
     expect(cfg.skipBuild).toBe(false);
     expect(cfg.verbose).toBe(false);
     expect(cfg.dryRun).toBe(false);

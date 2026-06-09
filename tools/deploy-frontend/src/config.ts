@@ -22,7 +22,7 @@ export function resolveDefaultCommand(input: string | undefined): CommandName {
 export interface AppConfig {
   /** Resolved command name. Default: 'full' */
   command: CommandName;
-  /** Target server URL. Default: https://chat.stxload.icu */
+  /** Target server URL. Default: https://chat.example.com */
   server: string;
   /** Resolved absolute path to the frontend dist directory. */
   distDir: string;
@@ -56,7 +56,7 @@ export interface AppConfig {
   remoteTarget: string;
 }
 
-const DEFAULT_SERVER = "https://chat.stxload.icu";
+const DEFAULT_SERVER = "https://chat.example.com";
 const DEFAULT_DIST = "./frontend/dist";
 const DEFAULT_KEY_PATH = path.join(
   process.env.USERPROFILE ?? process.env.HOME ?? "",

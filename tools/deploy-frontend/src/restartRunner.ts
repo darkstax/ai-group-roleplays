@@ -27,7 +27,7 @@ export function restartContainer(config: AppConfig): Promise<void> {
     log("restart", `syncing to container ${container}...`);
 
     const child = spawn("ssh", [
-      "root@106.52.167.137",
+      "root@<server-ip>",
       script,
     ], {
       stdio: ["ignore", "pipe", "pipe"],

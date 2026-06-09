@@ -53,7 +53,7 @@
       "index.html": "HTML 入口"
     },
     "nginx": {
-      "chat.stxload.icu.conf": "Nginx 反代配置（本地参考，实际在服务器 /etc/nginx/conf.d/manager.conf）"
+      "chat.example.com.conf": "Nginx 反代配置（本地参考，实际在服务器 /etc/nginx/conf.d/manager.conf）"
     },
     "data": "SQLite 数据（gitignore）",
     "docs": {

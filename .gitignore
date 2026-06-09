@@ -5,3 +5,12 @@ data/
 *.db
 .worktrees/
 .claude/
+
+# Local-only (sensitive paths, SSH tools, nginx config)
+nginx/
+tools/ssh_debug.py
+tools/frontend_deploy.py
+docs/dev-commands.json
+docs/notes/build-deploy.json
+docs/notes/dev-commands.json
+docs/notes/ssh-debug-tool.json

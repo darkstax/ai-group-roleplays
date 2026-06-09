@@ -76,22 +76,23 @@ async def debug_state(admin: dict = Depends(require_admin_elevated), db: aiosqli
 
 # --- WebSocket: Interactive terminal ---
 
-_DANGER_NAMES = {"os", "subprocess", "sys", "shutil", "socket", "importlib", "ctypes", "builtins", "pickle", "tempfile"}
-_DANGER_FUNCS = {"system", "popen", "exec", "eval", "compile", "__import__", "open", "unlink", "rmdir"}
+_DANGER_NAMES = {"os", "subprocess", "sys", "shutil", "socket", "importlib", "ctypes", "builtins", "pickle", "tempfile", "_io", "io", "code", "codeop", "compilecommand"}
+_DANGER_FUNCS = {"system", "popen", "exec", "eval", "compile", "__import__", "open", "unlink", "rmdir", "mro", "__subclasses__", "__init_subclass__"}
 
-# Strictly limited builtins for eval/exec context — prevents __builtins__ subscript bypass
+# Strictly limited builtins for exec context — introspection-capable builtins removed
 _SAFE_BUILTINS = {
     "print": print, "len": len, "range": range, "int": int, "str": str,
     "float": float, "bool": bool, "list": list, "dict": dict, "set": set,
     "tuple": tuple, "enumerate": enumerate, "zip": zip, "map": map,
     "filter": filter, "sorted": sorted, "reversed": reversed, "sum": sum,
     "min": min, "max": max, "abs": abs, "round": round, "pow": pow,
-    "type": type, "isinstance": isinstance, "hasattr": hasattr, "getattr": getattr,
-    "dir": dir, "vars": vars, "repr": repr, "callable": callable,
+    "isinstance": isinstance, "hasattr": hasattr,
+    "repr": repr,
     "bytes": bytes, "bytearray": bytearray, "chr": chr, "ord": ord, "hex": hex,
     "True": True, "False": False, "None": None, "Exception": Exception,
     "json": json, "time": time, "base64": __import__("base64"),
     "__name__": "__main__",
+    # Removed: type, getattr, dir, vars, callable — introspection attack vectors
 }
 
 def _check_code_safety(code: str) -> str | None:
@@ -114,6 +115,12 @@ def _check_code_safety(code: str) -> str | None:
                 return f"Blocked: call to '{node.func.id}'"
             elif isinstance(node.func, ast.Attribute) and node.func.attr in _DANGER_FUNCS:
                 return f"Blocked: call to '.{node.func.attr}'"
+            # Block chained attribute calls like x.mro().__subclasses__()
+            elif isinstance(node.func, ast.Attribute):
+                inner = node.func.value
+                if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute):
+                    if inner.func.attr in ("mro", "__subclasses__", "__init_subclass__", "__globals__"):
+                        return f"Blocked: chained call to '.{inner.func.attr}()'"
         # Block subscript access to __builtins__ (bypass vector: __builtins__["__import__"])
         elif isinstance(node, ast.Subscript):
             if isinstance(node.value, ast.Name) and node.value.id == "__builtins__":
@@ -121,16 +128,13 @@ def _check_code_safety(code: str) -> str | None:
     return None
 
 def _execute_python(code: str, local_vars: dict) -> tuple[str, bool]:
-    try:
-        result = eval(code, {"__builtins__": _SAFE_BUILTINS}, local_vars)
-        return str(result), False
-    except SyntaxError:
-        pass
     stdout_buf = io.StringIO()
     stderr_buf = io.StringIO()
     try:
+        # Compile as "single" mode — handles both expressions and statements
+        compiled = compile(code, "<debug>", "single")
         with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
-            exec(code, {"__builtins__": _SAFE_BUILTINS}, local_vars)
+            exec(compiled, {"__builtins__": _SAFE_BUILTINS}, local_vars)
         output = stdout_buf.getvalue()
         err = stderr_buf.getvalue()
         if err:
@@ -243,7 +247,12 @@ async def _handle_command(websocket: WebSocket, db: aiosqlite.Connection, code: 
         await websocket.send_json({"type": "output", "text": "\n".join(lines)})
     elif cmd == "/rooms":
         if arg:
-            rows = await db.execute_fetchall("SELECT id, user_id, name, created_at FROM rooms WHERE user_id = ?", (int(arg),))
+            try:
+                user_id = int(arg)
+            except ValueError:
+                await websocket.send_json({"type": "error", "text": f"Invalid user_id: '{arg}' (must be a number)"})
+                return
+            rows = await db.execute_fetchall("SELECT id, user_id, name, created_at FROM rooms WHERE user_id = ?", (user_id,))
         else:
             rows = await db.execute_fetchall("SELECT id, user_id, name, created_at FROM rooms")
         if not rows:

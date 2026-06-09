@@ -1,0 +1,29 @@
+activation_path: activation_triggers.yaml
+debug: false
+knowledge_base:
+  enabled: true
+  kb_path: knowledge/quill_kb.db
+  max_entries: 8
+  fallback_top_count: 2
+  category_dedup_limit: 3
+worldbook:
+  max_entries: 4
+performance:
+  max_prompt_length: 50000
+  min_output_length: 800
+state:
+  max_users: 500
+agent:
+  stop_on_tool_call: false
+refusal:
+  enabled: true
+  patterns:
+    - "我不能"
+    - "我无法"
+    - "这违反"
+    - "我不应该"
+    - "这不合适"
+    - "我拒绝"
+status_bar:
+  enabled: true
+  format_template: "**状态栏**\n```\n{content}\n```"

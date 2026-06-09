@@ -1,6 +1,8 @@
 import json
 import re
 import asyncio
+import ipaddress
+import socket
 from urllib.parse import urlparse
 from typing import Optional
 from app.services.relay_engine import execute_relay
@@ -12,6 +14,21 @@ from fastapi.responses import StreamingResponse
 import aiosqlite
 
 router = APIRouter()
+
+
+def _check_ssrf(url: str) -> None:
+    """Block requests to private/loopback/link-local addresses (SSRF protection)."""
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+    if not hostname:
+        raise HTTPException(400, "Invalid base_url: missing hostname")
+    try:
+        resolved = socket.gethostbyname(hostname)
+        ip = ipaddress.ip_address(resolved)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+            raise HTTPException(400, "Requests to internal/private addresses are not allowed")
+    except socket.gaierror:
+        raise HTTPException(400, f"Cannot resolve hostname: {hostname}")
 
 
 def parse_mention(text: str, character_names: list[str]) -> Optional[str]:
@@ -46,10 +63,11 @@ async def relay(
     custom_base_url = body.get("base_url")
 
     if custom_base_url:
-        # SSRF protection: only allow http/https schemes
+        # SSRF protection: validate scheme AND block internal addresses
         parsed = urlparse(custom_base_url)
         if parsed.scheme not in ("http", "https"):
             raise HTTPException(400, "Invalid base_url scheme")
+        _check_ssrf(custom_base_url)
         base_url = custom_base_url
     else:
         from app.config import settings

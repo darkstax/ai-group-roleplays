@@ -7,8 +7,17 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import init_db, close_db
+from app.services.ai_client import close_shared_client
 from app.config import settings
 from app.routers import auth, users, providers, rooms, relay, admin, setup, characters, worldbooks, passkey, ssh_auth, debug
+
+# Configure security audit logger (outputs to same stream as uvicorn)
+_audit_logger = logging.getLogger("security.audit")
+_audit_logger.setLevel(logging.INFO)
+if not _audit_logger.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%Y-%m-%dT%H:%M:%S"))
+    _audit_logger.addHandler(_h)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -32,6 +41,7 @@ if settings.secret_key == "change-me-in-production":
 async def lifespan(app: FastAPI):
     await init_db()
     yield
+    await close_shared_client()
     await close_db()
 
 

@@ -1,11 +1,11 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 
 # Auth
 class RegisterRequest(BaseModel):
     username: str
-    password: str
+    password: str = Field(min_length=8, max_length=128)
     invite_code: str
     encrypted_blob: str
     salt: str
@@ -19,6 +19,7 @@ class LoginRequest(BaseModel):
 
 class LoginResponse(BaseModel):
     token: str
+    refresh_token: Optional[str] = None
     encrypted_blob: str
     salt: str
     iv: str
@@ -37,6 +38,10 @@ class TotpSetupRequest(BaseModel):
     code: str
 
 
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
 class AdminUpgradeRequest(BaseModel):
     method: str  # "totp" | "passkey" | "password"
     code: Optional[str] = None
@@ -53,7 +58,7 @@ class BlobUpdateRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     old_password: str
-    new_password: str
+    new_password: str = Field(min_length=8, max_length=128)
     new_encrypted_blob: str
     salt: str
     iv: str
@@ -107,7 +112,7 @@ class MessageResponse(BaseModel):
 
 # Admin
 class InviteCreateRequest(BaseModel):
-    expires_in_days: int = 7
+    expires_in_days: int = Field(default=7, ge=1, le=365)
 
 
 class RecoveryRequest(BaseModel):

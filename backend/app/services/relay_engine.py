@@ -80,11 +80,16 @@ def build_character_messages(
         own_history = own_history[-max_history:]
     messages.extend(own_history)
 
+    # Non-self messages (other characters + user) — also cap to avoid context overflow
+    non_self_msgs = []
     for msg in history:
         if msg.get("speaker") == char_name:
             continue
         speaker = msg.get("speaker", "未知")
-        messages.append({"role": "user", "content": f"【{speaker}】：{msg.get('content', '')}"})
+        non_self_msgs.append({"role": "user", "content": f"【{speaker}】：{msg.get('content', '')}"})
+    if len(non_self_msgs) > max_history * 2:
+        non_self_msgs = non_self_msgs[-(max_history * 2):]
+    messages.extend(non_self_msgs)
 
     return messages
 

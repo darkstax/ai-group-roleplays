@@ -94,7 +94,7 @@ async function handleLogin() {
       method: 'POST',
       body: JSON.stringify({ username: username.value, password: password.value }),
     })
-    auth.setAuth(data.token, data.role)
+    auth.setAuth(data.token, data.role, data.refresh_token)
     await crypto.unlock(password.value, data.salt, data.iv, data.encrypted_blob)
     router.push('/')
   } catch (e: any) {
@@ -118,7 +118,7 @@ async function handlePasskeyLogin() {
       body: JSON.stringify({ username: username.value || '', credential }),
     })
     // Passkey verified — check if passkey-only mode (blob_key returned)
-    auth.setAuth(data.token, data.role)
+    auth.setAuth(data.token, data.role, data.refresh_token)
     if (data.passkey_only && data.blob_key) {
       // Passkey-only mode: use server-returned blob key directly
       await crypto.unlockWithBlobKey(data.blob_key, data.salt, data.iv, data.encrypted_blob)

@@ -3,6 +3,7 @@ from app.deps import require_admin_elevated
 from app.models import InviteCreateRequest, RecoveryResetRequest
 from app.database import get_db
 from app.crypto import encrypt_admin_master, decrypt_admin_master, generate_recovery_key
+import hmac
 from app.config import settings
 import secrets
 import aiosqlite
@@ -77,7 +78,7 @@ async def reset_with_recovery(user_id: int, req: RecoveryResetRequest, db: aiosq
     except Exception:
         raise HTTPException(500, "Failed to decrypt recovery key")
 
-    if stored_key != req.recovery_key:
+    if not hmac.compare_digest(stored_key.encode(), req.recovery_key.encode()):
         raise HTTPException(403, "Invalid recovery key")
 
     # Reset: update encrypted blob, clear recovery key

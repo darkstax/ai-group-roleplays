@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quill 管理面板</title>
+<style>
+/* ── Design Tokens ── */
+:root, [data-theme="light"] {
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+  --primary-light: rgba(99,102,241,.15);
+  --accent: #059669;
+  --danger: #dc2626;
+  --danger-light: rgba(220,38,38,.12);
+  --success: #16a34a;
+  --success-light: rgba(22,163,74,.12);
+  --warning: #d97706;
+  --warning-light: rgba(217,119,6,.12);
+
+  --bg: #eef1f5;
+  --card: rgba(255,255,255,.6);
+  --surface: rgba(255,255,255,.35);
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --border: rgba(255,255,255,.7);
+  --border-light: rgba(255,255,255,.4);
+
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-lg: 14px;
+  --radius-pill: 20px;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.04);
+  --shadow-md: 0 4px 12px rgba(0,0,0,.06);
+  --shadow-lg: 0 12px 28px rgba(0,0,0,.08);
+  --shadow-glass: 0 2px 8px rgba(0,0,0,.04);
+  --transition: 150ms ease;
+}
+
+[data-theme="dark"] {
+  --primary: #818cf8;
+  --primary-hover: #6366f1;
+  --primary-light: rgba(129,140,248,.15);
+  --accent: #34d399;
+  --danger: #f87171;
+  --danger-light: rgba(248,113,113,.12);
+  --success: #4ade80;
+  --success-light: rgba(74,222,128,.12);
+  --warning: #fbbf24;
+  --warning-light: rgba(251,191,36,.12);
+
+  --bg: #0f1117;
+  --card: rgba(30,35,50,.55);
+  --surface: rgba(45,50,65,.3);
+  --text: #e1e5ee;
+  --text-secondary: #9ca3b8;
+  --text-muted: #6b7280;
+  --border: rgba(255,255,255,.06);
+  --border-light: rgba(255,255,255,.03);
+
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-lg: 14px;
+  --radius-pill: 20px;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.25);
+  --shadow-md: 0 4px 12px rgba(0,0,0,.35);
+  --shadow-lg: 0 12px 28px rgba(0,0,0,.45);
+  --shadow-glass: 0 2px 8px rgba(0,0,0,.2);
+  --transition: 150ms ease;
+}
+
+[data-theme="dark"] body::before { background: radial-gradient(ellipse at 20% 50%, rgba(129,140,248,.07) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, rgba(52,211,153,.04) 0%, transparent 50%); }
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer; }
+input[type="range"] { accent-color: var(--primary); width: 100%; height: 6px; cursor: pointer; }
+body { font-family: -apple-system, "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.6; min-height: 100vh; }
+body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse at 20% 50%, rgba(99,102,241,.05) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, rgba(5,150,105,.03) 0%, transparent 50%); pointer-events: none; z-index: -1; }
+
+/* Header */
+header { background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); color: var(--text); padding: 14px 28px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 50; }
+header h1 { font-size: 20px; font-weight: 700; }
+header .sub { color: var(--text-muted); font-size: 13px; }
+header .spacer { flex: 1; }
+.theme-toggle { background: var(--card); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer; color: var(--text-secondary); font-size: 16px; transition: all var(--transition); display: flex; align-items: center; gap: 4px; }
+.theme-toggle:hover { border-color: var(--text-muted); background: var(--surface); }
+
+/* Tabs */
+.tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 28px; gap: 0; position: sticky; top: 55px; z-index: 40; background: var(--bg); }
+.tabs button { padding: 14px 24px; border: none; background: none; cursor: pointer; font-size: 15px; color: var(--text-muted); border-bottom: 2px solid transparent; transition: color var(--transition), border-color var(--transition); }
+.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.tabs button:hover { color: var(--text); }
+
+/* Main */
+main { max-width: 1280px; margin: 0 auto; padding: 24px 28px; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Cards / KB grid */
+.kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.kb-card { background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-glass); transition: box-shadow var(--transition), border-color var(--transition), transform var(--transition); }
+.kb-card:hover { box-shadow: var(--shadow-md); border-color: var(--primary-light); transform: translateY(-2px); }
+.kb-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; gap: 12px; }
+.kb-card-title { font-size: 15px; font-weight: 600; color: var(--text); word-break: break-word; }
+.kb-card-id { font-size: 12px; color: var(--text-muted); font-family: "SFMono-Regular", Consolas, monospace; margin-top: 3px; }
+.kb-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.kb-card-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.kb-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-light); margin-top: 8px; }
+.kb-card-actions { display: flex; gap: 6px; }
+
+/* Card variant */
+.card { background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; box-shadow: var(--shadow-glass); }
+.card h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+
+/* Expanded KB card */
+.kb-card.expanded { border-color: var(--primary-light); }
+.kb-card-header { cursor: pointer; }
+.kb-expanded { animation: fadeIn 200ms ease; padding-top: 8px; border-top: 1px solid var(--border-light); margin-top: 8px; }
+.kb-expanded .form-group { margin-bottom: 8px; }
+.kb-expanded .form-group label { font-size: 12px; margin-bottom: 3px; }
+
+/* Persona expanded */
+.persona-card { cursor: pointer; transition: box-shadow var(--transition); }
+.persona-card:hover { box-shadow: var(--shadow-md); }
+.persona-card.expanded { border-color: var(--primary-light); }
+.persona-expanded { animation: fadeIn 200ms ease; padding-top: 12px; border-top: 1px solid var(--border-light); margin-top: 12px; }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.toolbar input, .toolbar select { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: rgba(255,255,255,.85); color: var(--text); transition: border-color var(--transition), box-shadow var(--transition); }
+[data-theme="dark"] .toolbar input, [data-theme="dark"] .toolbar select { background: rgba(30,35,50,.85); }
+.toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+
+/* Buttons */
+.btn { padding: 8px 18px; border: none; border-radius: var(--radius-sm); font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all var(--transition); font-family: inherit; }
+.btn:hover:not(:disabled) { transform: scale(1.02); }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); box-shadow: var(--shadow-md); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #b91c1c; box-shadow: var(--shadow-md); }
+.btn-outline { background: var(--card); backdrop-filter: blur(8px); border: 1px solid var(--border); color: var(--text); }
+.btn-outline:hover:not(:disabled) { background: var(--surface); border-color: var(--text-muted); }
+.btn-sm { padding: 6px 14px; font-size: 13px; }
+.btn-icon { padding: 6px 10px; font-size: 15px; }
+
+/* Toggle Switch */
+.toggle { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 11px; cursor: pointer; transition: background var(--transition); }
+.toggle-slider::before { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: transform var(--transition); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.toggle input:checked + .toggle-slider { background: var(--primary); }
+.toggle input:checked + .toggle-slider::before { transform: translateX(18px); }
+
+/* Badges */
+.badge { display: inline-block; padding: 3px 12px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; backdrop-filter: blur(4px); }
+.badge-enabled { background: var(--success-light); color: var(--success); }
+.badge-disabled { background: var(--danger-light); color: var(--danger); }
+.badge-constant { background: var(--warning-light); color: var(--warning); }
+
+/* Category chip */
+.cat-chip { display: inline-block; padding: 2px 12px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 500; color: #fff; backdrop-filter: blur(4px); }
+
+/* Tags */
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; background: var(--primary-light); backdrop-filter: blur(4px); border-radius: var(--radius-sm); font-size: 12px; color: var(--primary); }
+.tag-del { cursor: pointer; font-size: 14px; line-height: 1; margin-left: 2px; opacity: .6; transition: opacity var(--transition); }
+.tag-del:hover { opacity: 1; }
+
+/* Empty & Loading */
+.empty { text-align: center; padding: 48px 24px; color: var(--text-muted); font-size: 15px; }
+.loading { text-align: center; padding: 24px; color: var(--text-muted); }
+
+/* Skeleton */
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+.skeleton { display: inline-block; background: var(--surface); border-radius: var(--radius-sm); animation: pulse 1.5s ease-in-out infinite; backdrop-filter: blur(4px); }
+
+/* Drawer */
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); backdrop-filter: blur(4px); z-index: 200; opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
+.drawer-overlay.open { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: -500px; width: 480px; height: 100%; background: var(--card); backdrop-filter: blur(20px); z-index: 201; box-shadow: -4px 0 24px rgba(0,0,0,.1); transition: right 250ms ease; display: flex; flex-direction: column; }
+.drawer.open { right: 0; }
+.drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--border); }
+.drawer-header h2 { font-size: 17px; font-weight: 600; }
+.drawer-close { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-muted); padding: 4px; line-height: 1; border-radius: var(--radius-sm); transition: all var(--transition); }
+.drawer-close:hover { background: var(--surface); color: var(--text); }
+.drawer-body { flex: 1; overflow-y: auto; padding: 24px; }
+.drawer-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; background: var(--card); backdrop-filter: blur(16px); }
+
+/* Forms */
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: var(--text-secondary); }
+.form-group input, .form-group textarea, .form-group select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-family: inherit; background: var(--card); color: var(--text); transition: border-color var(--transition), box-shadow var(--transition); }
+.form-group textarea { min-height: 100px; resize: vertical; }
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+.form-row { display: flex; gap: 14px; }
+.form-row .form-group { flex: 1; }
+.form-check { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.form-check label { font-size: 14px; color: var(--text-secondary); cursor: pointer; }
+
+/* Range slider styling */
+.range-wrap { display: flex; align-items: center; gap: 12px; }
+.range-wrap input[type="range"] { flex: 1; height: 6px; }
+.range-value { min-width: 28px; text-align: center; font-size: 15px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+
+/* Tag Input */
+.tag-input-wrap { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; cursor: text; transition: border-color var(--transition), box-shadow var(--transition); background: var(--card); min-height: 40px; }
+.tag-input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+.tag-input-wrap .tag { margin: 0; }
+.tag-input-field { border: none !important; outline: none !important; flex: 1; min-width: 80px; padding: 4px 4px !important; font-size: 14px; font-family: inherit; background: transparent !important; color: var(--text); box-shadow: none !important; }
+
+/* Pagination */
+.pagination { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 20px 0; }
+.pagination button { padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); backdrop-filter: blur(8px); cursor: pointer; font-size: 13px; color: var(--text); transition: all var(--transition); }
+.pagination button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: var(--primary-light); transform: scale(1.02); }
+.pagination button:disabled { opacity: .3; cursor: default; transform: none; }
+.pagination button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.pagination span { font-size: 13px; color: var(--text-muted); }
+
+/* Toast */
+.toast-container { position: fixed; top: 20px; right: 20px; z-index: 999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: var(--radius-sm); font-size: 14px; color: #fff; box-shadow: var(--shadow-lg); animation: toastIn 250ms ease; pointer-events: auto; max-width: 400px; backdrop-filter: blur(12px); }
+.toast.toast-out { animation: toastOut 200ms ease forwards; }
+.toast-icon { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.toast-close { margin-left: auto; background: none; border: none; color: rgba(255,255,255,.7); cursor: pointer; font-size: 14px; padding: 0 2px; line-height: 1; transition: color var(--transition); }
+.toast-close:hover { color: #fff; }
+.toast-success { background: var(--success); }
+.toast-error { background: var(--danger); }
+@keyframes toastIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes toastOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideDown { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 1000px; } }
+
+/* Code */
+code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 13px; }
+pre { background: var(--surface); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; overflow-x: auto; font-size: 13px; max-height: 350px; color: var(--text); }
+
+/* Worldbook accordion */
+.wb-item { margin-bottom: 12px; }
+.wb-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: all var(--transition); box-shadow: var(--shadow-glass); }
+.wb-header:hover { box-shadow: var(--shadow-md); border-color: var(--primary-light); }
+.wb-header-left { display: flex; align-items: center; gap: 10px; flex: 1; }
+.wb-header-left .arrow { transition: transform var(--transition); font-size: 12px; color: var(--text-muted); }
+.wb-header.open .arrow { transform: rotate(90deg); }
+.wb-header .wb-name { font-weight: 600; font-size: 15px; }
+.wb-header .wb-desc { color: var(--text-muted); font-size: 13px; margin-left: 8px; }
+.wb-header .wb-meta { color: var(--text-muted); font-size: 13px; }
+.wb-body { overflow: hidden; max-height: 0; transition: max-height 300ms ease; }
+.wb-body.open { max-height: none; }
+.wb-inner { padding: 12px 0 0 0; }
+.wb-inner .toolbar { margin-bottom: 12px; }
+.wb-entry-card { background: var(--card); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 8px; }
+.wb-entry-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.wb-entry-title { font-weight: 600; font-size: 14px; }
+.wb-entry-id { font-size: 12px; color: var(--text-muted); font-family: "SFMono-Regular", Consolas, monospace; }
+.wb-entry-meta { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.wb-entry-content { font-size: 13px; color: var(--text-secondary); margin-top: 6px; line-height: 1.5; }
+.wb-entry-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+/* Responsive */
+@media (max-width: 768px) {
+  header { padding: 12px 16px; }
+  header h1 { font-size: 17px; }
+  .tabs { padding: 0 12px; overflow-x: auto; }
+  .tabs button { padding: 12px 16px; font-size: 14px; white-space: nowrap; }
+  main { padding: 16px; }
+  .kb-grid { grid-template-columns: 1fr; }
+  .drawer { width: 100%; right: -100%; }
+  .form-row { flex-direction: column; gap: 0; }
+}
+
+@media (max-width: 480px) {
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar input[type="text"] { width: 100% !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Quill</h1>
+  <span class="sub">管理面板</span>
+  <span class="spacer"></span>
+  <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="切换深色模式">🌙</button>
+</header>
+<div class="tabs">
+  <button class="active" data-tab="kb">知识库</button>
+  <button data-tab="wb">世界书</button>
+  <button data-tab="persona">角色卡</button>
+  <button data-tab="info">信息</button>
+</div>
+<main>
+  <!-- KB Tab -->
+  <div class="tab-content active" id="tab-kb">
+    <div class="toolbar">
+      <input type="text" id="kb-search" placeholder="搜索..." style="width:200px" oninput="debounce(loadKB,300)()">
+      <select id="kb-cat-filter" onchange="loadKB()"><option value="">全部分类</option></select>
+      <button class="btn btn-primary" onclick="openDrawerEdit(null)">+ 新建条目</button>
+      <button class="btn btn-outline" onclick="exportKB()">导出</button>
+      <label class="btn btn-outline" style="cursor:pointer">导入<input type="file" accept=".json" hidden onchange="importKB(this)"></label>
+    </div>
+    <div class="kb-grid" id="kb-grid">
+      <div class="loading" style="grid-column:1/-1"><span class="skeleton" style="width:200px">&nbsp;</span></div>
+    </div>
+    <div class="pagination" id="kb-pagination"></div>
+
+    <div class="card">
+      <h3>匹配测试</h3>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input type="text" id="kb-test-input" placeholder="输入文字测试知识库匹配..." style="flex:1">
+        <button class="btn btn-primary" onclick="testKBMatch()">测试</button>
+      </div>
+      <div id="kb-test-results"></div>
+    </div>
+  </div>
+
+  <!-- WB Tab -->
+  <div class="tab-content" id="tab-wb">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openWBCreate()">+ 新建世界书</button>
+      <button class="btn btn-outline" onclick="refreshWB()" id="btn-refresh-wb">⟳ 刷新</button>
+    </div>
+    <div id="wb-list"><div class="loading"><span class="skeleton" style="width:240px">&nbsp;</span></div></div>
+  </div>
+
+  <!-- Persona Tab -->
+  <div class="tab-content" id="tab-persona">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openPersonaCreate()">+ 新建角色卡</button>
+    </div>
+    <div id="persona-list"><div class="loading"><span class="skeleton" style="width:200px">&nbsp;</span></div></div>
+  </div>
+
+  <!-- Info Tab -->
+  <div class="tab-content" id="tab-info">
+    <div class="card"><h3>插件信息</h3><pre id="info-content"><span class="skeleton" style="width:300px">&nbsp;</span></pre></div>
+  </div>
+</main>
+
+<!-- Drawer (KB edit) -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <h2 id="drawerTitle">编辑条目</h2>
+    <button class="drawer-close" onclick="closeDrawer()">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-footer">
+    <button class="btn btn-outline" onclick="closeDrawer()">取消</button>
+    <button class="btn btn-primary" onclick="saveDrawer()">保存</button>
+  </div>
+</div>
+
+<!-- Modal (persona/wb) -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h2 id="modal-title">编辑</h2>
+    <div id="modal-body"></div>
+    <div class="form-actions">
+      <button class="btn btn-outline" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" id="modal-save" onclick="saveModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '/api';
+let kbState = { entries: [], total: 0, page: 1, perPage: 20 };
+let wbCache = {};
+let modalState = null;
+let drawerMode = null; // 'create' or 'edit'
+
+// ── utilities ──
+let debounceTimer;
+function debounce(fn, ms) { return (...args) => { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fn(...args), ms); }; }
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json', ...opts.headers }, ...opts
+  });
+  const json = await res.json();
+  if (json.status === 'error') throw new Error(json.message || 'API error');
+  return json.data;
+}
+
+function qs(s) { return document.querySelector(s); }
+function qsa(s) { return document.querySelectorAll(s); }
+
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function catColor(name) {
+  if (!name) return '#6366f1';
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  const h = ((hash % 360) + 360) % 360;
+  return `hsl(${h}, 55%, 50%)`;
+}
+
+function showToast(msg, type = 'error') {
+  const container = document.getElementById('toast-container') || (() => {
+    const c = document.createElement('div'); c.id = 'toast-container'; c.className = 'toast-container'; document.body.appendChild(c); return c;
+  })();
+  const icon = type === 'success' ? '✓' : '✕';
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.innerHTML = `<span class="toast-icon">${icon}</span><span>${esc(msg)}</span><button class="toast-close" onclick="this.closest('.toast').classList.add('toast-out');setTimeout(()=>this.closest('.toast').remove(),200)">×</button>`;
+  container.appendChild(el);
+  setTimeout(() => { if (el.parentNode) { el.classList.add('toast-out'); setTimeout(() => el.remove(), 200); } }, 3500);
+}
+
+// ── Theme ──
+function toggleTheme() {
+  try {
+    const html = document.documentElement;
+  const btn = qs('#themeToggle');
+  if (html.getAttribute('data-theme') === 'dark') {
+    html.setAttribute('data-theme', 'light');
+    btn.textContent = '🌙';
+    localStorage.setItem('quill-theme', 'light');
+  } else {
+    html.setAttribute('data-theme', 'dark');
+    btn.textContent = '☀️';
+    localStorage.setItem('quill-theme', 'dark');
+  }
+  } catch (_) {}
+}
+try {
+  const saved = localStorage.getItem('quill-theme');
+  const btn = qs('#themeToggle');
+  if (saved === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    btn.textContent = '☀️';
+  } else if (saved === 'light' || !window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.documentElement.setAttribute('data-theme', 'light');
+    btn.textContent = '🌙';
+  } else {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    btn.textContent = '☀️';
+  }
+} catch (_) {}
+
+// ── Drawer ──
+function openDrawer() { qs('#drawerOverlay').classList.add('open'); qs('#drawer').classList.add('open'); }
+function closeDrawer() { qs('#drawerOverlay').classList.remove('open'); qs('#drawer').classList.remove('open'); drawerMode = null; }
+
+// ── Tabs ──
+try {
+  qsa('.tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      qsa('.tabs button').forEach(b => b.classList.remove('active'));
+      qsa('.tab-content').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      qs('#tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'kb') loadKB();
+      if (btn.dataset.tab === 'wb') loadWB();
+      if (btn.dataset.tab === 'persona') loadPersona();
+      if (btn.dataset.tab === 'info') loadInfo();
+    });
+  });
+} catch (_) {}
+
+// ── Tag Input Component ──
+function createTagInput(containerId, initialTags, placeholder) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'tag-input-wrap';
+  const input = document.createElement('input');
+  input.className = 'tag-input-field';
+  input.placeholder = placeholder || '输入关键词，回车添加';
+  const tags = [...(initialTags || [])];
+  function render() {
+    wrap.innerHTML = '';
+    tags.forEach((t, i) => {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.innerHTML = `${esc(t)}<span class="tag-del" data-idx="${i}">×</span>`;
+      wrap.appendChild(tag);
+    });
+    wrap.appendChild(input);
+    input.focus();
+    // rebind delete
+    wrap.querySelectorAll('.tag-del').forEach(el => {
+      el.addEventListener('click', (e) => {
+        const idx = parseInt(e.target.dataset.idx);
+        tags.splice(idx, 1);
+        render();
+        container.dispatchEvent(new CustomEvent('tagschange', { detail: [...tags] }));
+      });
+    });
+  }
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      const val = input.value.trim().replace(/,/g,'');
+      if (val && !tags.includes(val)) {
+        tags.push(val);
+        render();
+        container.dispatchEvent(new CustomEvent('tagschange', { detail: [...tags] }));
+      }
+      input.value = '';
+    }
+    if (e.key === 'Backspace' && !input.value && tags.length) {
+      tags.pop();
+      render();
+      container.dispatchEvent(new CustomEvent('tagschange', { detail: [...tags] }));
+    }
+  });
+  // Click on wrap focuses input
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) input.focus(); });
+  render();
+  return { getTags: () => [...tags], setTags: (newTags) => { tags.length = 0; tags.push(...newTags); render(); }, input };
+}
+
+// ── Knowledge Base ──
+async function loadKB() {
+  const search = qs('#kb-search').value;
+  const category = qs('#kb-cat-filter').value;
+  const page = kbState.page;
+  try {
+    const params = new URLSearchParams({ page, per_page: kbState.perPage });
+    if (search) params.set('search', search);
+    if (category) params.set('category', category);
+    const data = await api('/kb/list?' + params.toString());
+    kbState.entries = data.items;
+    kbState.total = data.total;
+    renderKBGrid();
+    renderKBPagination();
+  } catch (e) { showToast(e.message); }
+}
+
+let _kbExpandedId = null;
+
+function renderKBGrid() {
+  const grid = qs('#kb-grid');
+  if (kbState.entries.length === 0) {
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1">没有条目</div>';
+    return;
+  }
+  grid.innerHTML = kbState.entries.map((e, i) => {
+    const kw = (e.keywords || []).slice(0, 6).map(k => `<span class="tag">${esc(k)}</span>`).join('');
+    const more = (e.keywords||[]).length > 6 ? ` <span style="color:var(--text-muted);font-size:11px">+${(e.keywords||[]).length-6}</span>` : '';
+    const enabled = e.enabled !== false;
+    const cat = esc(e.category);
+    const catBg = catColor(e.category);
+    const eid = esc(e.entry_id);
+    const isOpen = _kbExpandedId === e.entry_id;
+    return `<div class="kb-card${isOpen ? ' expanded' : ''}" data-eid="${eid}">
+      <div class="kb-card-header" onclick="${isOpen ? '' : "toggleKBExpand('" + eid + "')"}">
+        <div>
+          <div class="kb-card-title">${esc(e.name || e.entry_id)}</div>
+          <div class="kb-card-id">${eid}</div>
+        </div>
+        <div class="kb-card-meta">
+          <span class="cat-chip" style="background:${catBg}">${cat}</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text-muted);font-variant-numeric:tabular-nums">P${e.priority != null ? e.priority : '-'}</span>
+        </div>
+      </div>
+      ${isOpen ? renderKBExpanded(e) : (kw || more) ? `<div class="kb-card-tags">${kw}${more}</div>` : ''}
+      <div class="kb-card-footer">
+        <label class="toggle" title="${enabled ? '点击禁用' : '点击启用'}">
+          <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleKBEntry('${eid}', this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+        <div class="kb-card-actions">
+          ${isOpen ? `<button class="btn btn-sm btn-outline btn-icon" onclick="saveKBInline('${eid}')" title="保存">✓</button>` : ''}
+          <button class="btn btn-sm btn-outline btn-icon" onclick="event.stopPropagation();openDrawerEdit('${eid}')" title="抽屉编辑">✎</button>
+          <button class="btn btn-sm btn-danger btn-icon" onclick="event.stopPropagation();deleteKBEntry('${eid}')" title="删除">×</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderKBExpanded(e) {
+  const eid = esc(e.entry_id);
+  const kwTags = (e.keywords || []).map(k => `<span class="tag" style="margin:0 2px 2px 0">${esc(k)} <span class="tag-del" onclick="removeKBInlineTag('${eid}',${JSON.stringify(k)})">×</span></span>`).join('');
+  return `<div class="kb-expanded" onclick="event.stopPropagation()">
+    <div class="form-row">
+      <div class="form-group"><label>分类</label><input class="kb-inp-cat" value="${esc(e.category||'')}" onchange="kbInlineDirty=true"></div>
+      <div class="form-group" style="flex:0 0 120px"><label>权重</label><div class="range-wrap"><input type="range" class="kb-inp-prio" min="1" max="10" value="${e.priority||5}" oninput="this.nextElementSibling.textContent=this.value"><span class="range-value">${e.priority||5}</span></div></div>
+    </div>
+    <div class="form-group" style="margin-bottom:8px"><label>名称</label><input class="kb-inp-name" value="${esc(e.name||'')}" onchange="kbInlineDirty=true"></div>
+    <div class="form-group" style="margin-bottom:8px"><label>关键词</label><div style="display:flex;flex-wrap:wrap;gap:4px;padding:6px 0">${kwTags || '<span style="color:var(--text-muted);font-size:13px">无关键词</span>'}</div>
+      <div style="display:flex;gap:4px"><input class="kb-inp-newtag" style="flex:1;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--card);color:var(--text)" placeholder="添加关键词，回车确认" onkeydown="if(event.key==='Enter'||event.key===','){event.preventDefault();addKBInlineTag('${eid}',this.value);this.value=''}"></div>
+    </div>
+    <div class="form-group" style="margin-bottom:8px"><label>内容</label><textarea class="kb-inp-content" rows="5" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;font-family:inherit;background:var(--card);color:var(--text);resize:vertical">${esc(e.content||'')}</textarea></div>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" class="kb-inp-const" ${e.is_constant?'checked':''}> 常驻</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);cursor:pointer"><input type="checkbox" class="kb-inp-enabled" ${e.enabled!==false?'checked':''}> 启用</label>
+      <button class="btn btn-sm btn-primary" onclick="saveKBInline('${eid}')" style="margin-left:auto">保存修改</button>
+      <button class="btn btn-sm btn-outline" onclick="toggleKBExpand('${eid}')">收起</button>
+    </div>
+  </div>`;
+}
+
+let kbInlineDirty = false;
+let _kbInlineTagCache = {};
+
+function toggleKBExpand(eid) {
+  if (_kbExpandedId === eid) { _kbExpandedId = null; renderKBGrid(); return; }
+  _kbExpandedId = eid;
+  _kbInlineTagCache[eid] = [...((kbState.entries.find(e=>e.entry_id===eid)||{}).keywords||[])];
+  renderKBGrid();
+}
+
+function addKBInlineTag(eid, val) {
+  val = val.trim().replace(/,/g,'');
+  if (!val) return;
+  if (!_kbInlineTagCache[eid]) _kbInlineTagCache[eid] = [];
+  if (!_kbInlineTagCache[eid].includes(val)) _kbInlineTagCache[eid].push(val);
+  const entry = kbState.entries.find(e => e.entry_id === eid);
+  if (entry) entry.keywords = [..._kbInlineTagCache[eid]];
+  document.querySelector(`[data-eid="${esc(eid)}"]`) && renderKBGrid();
+}
+
+function removeKBInlineTag(eid, val) {
+  if (_kbInlineTagCache[eid]) _kbInlineTagCache[eid] = _kbInlineTagCache[eid].filter(t => t !== val);
+  const entry = kbState.entries.find(e => e.entry_id === eid);
+  if (entry) entry.keywords = [..._kbInlineTagCache[eid]];
+  const card = document.querySelector(`[data-eid="${esc(eid)}"]`);
+  if (card) renderKBGrid();
+}
+
+async function saveKBInline(eid) {
+  const card = document.querySelector(`[data-eid="${esc(eid)}"]`);
+  if (!card) return;
+  const entry = kbState.entries.find(e => e.entry_id === eid);
+  if (!entry) return;
+  const category = (card.querySelector('.kb-inp-cat')?.value || entry.category).trim();
+  const name = card.querySelector('.kb-inp-name')?.value?.trim() || undefined;
+  const priority = parseInt(card.querySelector('.kb-inp-prio')?.value) || 5;
+  const content = card.querySelector('.kb-inp-content')?.value?.trim() || '';
+  const is_constant = card.querySelector('.kb-inp-const')?.checked || false;
+  const enabled = card.querySelector('.kb-inp-enabled')?.checked !== false;
+  const keywords = _kbInlineTagCache[eid] || entry.keywords || [];
+  if (!category || !content) { showToast('分类和内容不能为空'); return; }
+  if (!keywords.length) { showToast('请至少添加一个关键词'); return; }
+  try {
+    await api('/kb/update', { method: 'POST', body: JSON.stringify({ entry_id: eid, category, name, keywords, content, priority, is_constant, enabled }) });
+    showToast('已保存', 'success');
+    _kbExpandedId = null;
+    _kbInlineTagCache[eid] = null;
+    loadKB();
+  } catch (e) { showToast(e.message); }
+}
+
+function renderKBPagination() {
+  const el = qs('#kb-pagination');
+  const { page, perPage, total } = kbState;
+  const totalPages = Math.ceil(total / perPage);
+  el.innerHTML = `
+    <button onclick="goKBPage(1)" ${page<=1?'disabled':''}>首页</button>
+    <button onclick="goKBPage(${page-1})" ${page<=1?'disabled':''}>上一页</button>
+    <span>${page} / ${totalPages || 1}（共 ${total} 条）</span>
+    <button onclick="goKBPage(${page+1})" ${page>=totalPages?'disabled':''}>下一页</button>
+    <button onclick="goKBPage(${totalPages})" ${page>=totalPages?'disabled':''}>末页</button>
+  `;
+}
+
+function goKBPage(p) { kbState.page = p; loadKB(); }
+
+async function loadKBCategories() {
+  try {
+    const data = await api('/kb/categories');
+    const sel = qs('#kb-cat-filter');
+    if (!data || !data.categories || !Array.isArray(data.categories)) {
+      console.warn('Categories data unexpected:', data);
+      return;
+    }
+    sel.innerHTML = '<option value="">全部分类</option>' + data.categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  } catch (e) { console.error('loadKBCategories:', e); }
+}
+
+// ── KB Drawer Edit ──
+let _drawerTagInput = null;
+
+async function openDrawerEdit(entryId) {
+  drawerMode = entryId ? 'edit' : 'create';
+  let data = { category: '', entry_id: '', name: '', keywords: [], content: '', priority: 5, is_constant: false, enabled: true };
+  if (entryId) {
+    try {
+      data = await api('/kb/get', { method: 'POST', body: JSON.stringify({ entry_id: entryId }) });
+      if (typeof data.keywords === 'string') data.keywords = data.keywords.split(/[,，\s]+/).filter(Boolean);
+    } catch (e) { showToast(e.message); return; }
+  }
+  qs('#drawerTitle').textContent = drawerMode === 'create' ? '新建知识库条目' : '编辑条目';
+  qs('#drawerBody').innerHTML = `
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label>条目ID</label><input id="f-eid" value="${esc(data.entry_id||'')}" ${drawerMode==='edit'?'readonly':''} placeholder="唯一标识" ${drawerMode==='edit'?'style="background:var(--surface)"':''}></div>
+      <div class="form-group"><label>分类</label><input id="f-cat" value="${esc(data.category||'')}" placeholder="如 body_part"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>名称（可选）</label><input id="f-name" value="${esc(data.name||'')}"></div>
+      <div class="form-group"><label>权重</label><div class="range-wrap"><input type="range" id="f-prio" min="1" max="10" value="${data.priority||5}" oninput="qs('#prio-val').textContent=this.value"><span class="range-value" id="prio-val">${data.priority||5}</span></div></div>
+    </div>
+    <div class="form-group"><label>关键词</label><div id="tag-input-container"></div></div>
+    <div class="form-group"><label>内容</label><textarea id="f-content" rows="6">${esc(data.content||'')}</textarea></div>
+    <div class="form-check"><input type="checkbox" id="f-const" ${data.is_constant?'checked':''}><label for="f-const">常驻（每次请求都注入）</label></div>
+    <div class="form-check"><input type="checkbox" id="f-enabled" ${data.enabled!==false?'checked':''}><label for="f-enabled">启用</label></div>
+  `;
+  openDrawer();
+  // Init tag input after DOM is ready
+  setTimeout(() => {
+    _drawerTagInput = createTagInput('tag-input-container', data.keywords || [], '输入关键词，回车添加');
+  }, 50);
+}
+
+async function saveDrawer() {
+  const entry_id = qs('#f-eid').value.trim();
+  const category = qs('#f-cat').value.trim();
+  const name = qs('#f-name').value.trim() || undefined;
+  const content = qs('#f-content').value.trim();
+  const priority = parseInt(qs('#f-prio').value) || 5;
+  const is_constant = qs('#f-const').checked;
+  const enabled = qs('#f-enabled').checked;
+  const keywords = _drawerTagInput ? _drawerTagInput.getTags() : [];
+
+  if (!entry_id || !category || !content) { showToast('请填写条目ID、分类和内容'); return; }
+  if (!keywords.length) { showToast('请至少填写一个关键词'); return; }
+
+  try {
+    const body = { entry_id, category, name, keywords, content, priority, is_constant, enabled };
+    if (drawerMode === 'create') {
+      await api('/kb/create', { method: 'POST', body: JSON.stringify(body) });
+      showToast('条目已创建', 'success');
+    } else {
+      await api('/kb/update', { method: 'POST', body: JSON.stringify(body) });
+      showToast('条目已更新', 'success');
+    }
+    closeDrawer();
+    loadKB();
+  } catch (e) { showToast(e.message); }
+}
+
+async function deleteKBEntry(entryId) {
+  if (!confirm(`确定删除条目 "${entryId}"？`)) return;
+  try {
+    await api('/kb/delete', { method: 'POST', body: JSON.stringify({ entry_id: entryId }) });
+    showToast('已删除', 'success');
+    loadKB();
+  } catch (e) { showToast(e.message); }
+}
+
+async function toggleKBEntry(entryId, enabled) {
+  try {
+    await api('/kb/toggle', { method: 'POST', body: JSON.stringify({ entry_id: entryId, enabled }) });
+    loadKB();
+  } catch (e) { showToast(e.message); }
+}
+
+async function testKBMatch() {
+  const input = qs('#kb-test-input');
+  const results = qs('#kb-test-results');
+  const text = input.value.trim();
+  if (!text) { showToast('请输入测试文字'); return; }
+  try {
+    const data = await api('/kb/test', { method: 'POST', body: JSON.stringify({ text }) });
+    const items = data.results || [];
+    if (items.length === 0) {
+      results.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:8px">未匹配到任何条目</div>';
+      return;
+    }
+    results.innerHTML = items.map((r, i) =>
+      `<div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;margin-bottom:6px;font-size:13px;animation:fadeIn 200ms ease ${i*50}ms both">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <div><strong>#${i+1}</strong> ${esc(r.entry_id || '')} ${r.name ? '<span style="color:var(--text-muted)">— ' + esc(r.name) + '</span>' : ''}</div>
+          <span style="font-size:12px;font-weight:600;color:${(r.match_score||0) > 0.5 ? 'var(--success)' : 'var(--text-muted)'}">${Math.round((r.match_score||0)*100)}%</span>
+        </div>
+        <div style="height:4px;background:var(--surface);border-radius:2px;margin-bottom:6px;overflow:hidden">
+          <div style="height:100%;width:${Math.round((r.match_score||0)*100)}%;background:${(r.match_score||0) > 0.5 ? 'var(--success)' : 'var(--primary)'};border-radius:2px;transition:width 300ms ease"></div>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted)">关键词: ${(r.keywords || []).map(k => '<span class="tag">' + esc(k) + '</span>').join('') || '-'}</div>
+      </div>`
+    ).join('');
+  } catch (e) { showToast(e.message); }
+}
+
+async function exportKB() {
+  try {
+    const data = await api('/kb/export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'quill_kb_export.json'; a.click();
+    URL.revokeObjectURL(url);
+    showToast('导出成功', 'success');
+  } catch (e) { showToast(e.message); }
+}
+
+async function importKB(input) {
+  const file = input.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    let data;
+    try { data = JSON.parse(text); } catch { showToast('无效的 JSON 文件'); return; }
+    const entries = data.entries || data.data?.entries || (data.data ? [data.data] : [data]);
+    if (!Array.isArray(entries)) { showToast('未找到条目列表'); return; }
+    const res = await api('/kb/import', { method: 'POST', body: JSON.stringify({ entries }) });
+    showToast(`导入完成：${res.imported} 成功，${res.failed} 失败`, res.failed ? 'error' : 'success');
+    input.value = '';
+    loadKB();
+  } catch (e) { showToast(e.message); }
+}
+
+// ── Persona (inline expand) ──
+let _personaExpandedId = null;
+let _personaDataCache = {};
+
+async function loadPersona() {
+  const el = qs('#persona-list');
+  try {
+    const data = await api('/persona/list');
+    const ps = data.personas || [];
+    if (ps.length === 0) { el.innerHTML = '<div class="empty">没有角色卡，请创建一个。</div>'; return; }
+    el.innerHTML = ps.map(p => {
+      const pid = esc(p.persona_id);
+      const isOpen = _personaExpandedId === p.persona_id;
+      return `<div class="card persona-card${isOpen ? ' expanded' : ''}">
+        <div onclick="${isOpen ? '' : "togglePersonaExpand('" + pid + "')"}">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <div><strong>${pid}</strong></div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span style="font-size:12px;color:var(--text-muted)">${p.begin_dialogs ? Math.floor(p.begin_dialogs.length/2) : 0} 段对话</span>
+              <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();deletePersona('${pid}')">删除</button>
+            </div>
+          </div>
+          ${isOpen ? '' : `<div style="font-size:13px;color:var(--text-secondary);line-height:1.5;max-height:3em;overflow:hidden;word-break:break-word">${esc((p.system_prompt||'').substring(0,200))}${(p.system_prompt||'').length>200?'…':''}</div>`}
+        </div>
+        ${isOpen ? `<div class="persona-expanded" onclick="event.stopPropagation()">
+          <div class="form-group" style="margin-bottom:8px"><label>角色卡名（只读）</label><input class="p-inp-id" value="${pid}" readonly style="background:var(--surface);width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;color:var(--text)"></div>
+          <div class="form-group" style="margin-bottom:8px"><label>人设描述</label><textarea class="p-inp-prompt" rows="6" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;font-family:inherit;background:var(--card);color:var(--text);resize:vertical">${esc(p.system_prompt||'')}</textarea></div>
+          <div class="form-group" style="margin-bottom:8px"><label>工具（JSON 数组，留空=全部，[]=禁用）</label><input class="p-inp-tools" value="${esc(p.tools===null?'':JSON.stringify(p.tools))}" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--card);color:var(--text)"></div>
+          <div class="form-group" style="margin-bottom:8px"><label>技能（JSON 数组）</label><input class="p-inp-skills" value="${esc(p.skills===null?'':JSON.stringify(p.skills))}" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--card);color:var(--text)"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+            <button class="btn btn-sm btn-primary" onclick="savePersonaInline('${pid}')">保存</button>
+            <button class="btn btn-sm btn-outline" onclick="togglePersonaExpand('${pid}')">收起</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:8px">修改后重启 AstrBot 才能生效。</div>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+  } catch (e) { el.innerHTML = '<div class="empty">加载失败: ' + esc(e.message) + '</div>'; }
+}
+
+function togglePersonaExpand(pid) {
+  if (_personaExpandedId === pid) { _personaExpandedId = null; loadPersona(); return; }
+  _personaExpandedId = pid;
+  loadPersona();
+}
+
+async function savePersonaInline(pid) {
+  const card = document.querySelector('.persona-card.expanded');
+  if (!card) return;
+  const system_prompt = card.querySelector('.p-inp-prompt')?.value || '';
+  const tools = card.querySelector('.p-inp-tools')?.value?.trim() || '';
+  const skills = card.querySelector('.p-inp-skills')?.value?.trim() || '';
+  if (!system_prompt) { showToast('人设描述不能为空'); return; }
+  let toolsVal = null, skillsVal = null;
+  if (tools) { try { toolsVal = JSON.parse(tools); } catch { showToast('工具格式错误'); return; } }
+  if (skills) { try { skillsVal = JSON.parse(skills); } catch { showToast('技能格式错误'); return; } }
+  try {
+    await api('/persona/update', { method: 'POST', body: JSON.stringify({ persona_id: pid, system_prompt, tools: toolsVal, skills: skillsVal }) });
+    showToast('已保存（重启 AstrBot 生效）', 'success');
+    _personaExpandedId = null; loadPersona();
+  } catch (e) { showToast(e.message); }
+}
+
+function openPersonaDrawer(personaId) {
+  // Fallback: expand inline
+  _personaExpandedId = null;
+  loadPersona();
+  setTimeout(() => { if (personaId) togglePersonaExpand(personaId); }, 100);
+}
+
+function openPersonaCreate() {
+  modalState = { type: 'persona-create' };
+  qs('#modal-title').textContent = '新建角色卡';
+  qs('#modal-body').innerHTML = `
+    <div class="form-group"><label>角色卡名（唯一标识）</label><input id="f-pc-id" placeholder="如 my_persona"></div>
+    <div class="form-group"><label>人设描述</label><textarea id="f-pc-prompt" rows="8" placeholder="输入人设描述..."></textarea></div>
+    <div class="form-group"><label>工具（JSON 数组，留空=全部）</label><input id="f-pc-tools" placeholder="[\"tool1\", \"tool2\"]"></div>
+    <div class="form-group"><label>技能（JSON 数组，留空=全部）</label><input id="f-pc-skills" placeholder='["skill1"]'></div>
+    <div style="font-size:12px;color:var(--text-muted)">创建后重启 AstrBot 才能生效。</div>
+  `;
+  qs('#modal-save').textContent = '创建';
+  qs('#modal-save').style.display = '';
+  openModal();
+}
+
+function saveModal() {
+  if (!modalState) return;
+  if (modalState.type === 'wb-create') saveWB();
+  else if (modalState.type === 'persona-create') savePersonaCreate();
+}
+
+async function savePersonaCreate() {
+  const persona_id = qs('#f-pc-id').value.trim();
+  const system_prompt = qs('#f-pc-prompt').value;
+  if (!persona_id || !system_prompt) { showToast('角色卡名和人设描述不能为空'); return; }
+  let tools = null, skills = null;
+  try { const tv = qs('#f-pc-tools').value.trim(); if (tv) tools = JSON.parse(tv); } catch { showToast('工具格式错误'); return; }
+  try { const sv = qs('#f-pc-skills').value.trim(); if (sv) skills = JSON.parse(sv); } catch { showToast('技能格式错误'); return; }
+  try {
+    await api('/persona/create', { method: 'POST', body: JSON.stringify({ persona_id, system_prompt, begin_dialogs: null, tools, skills }) });
+    showToast('角色卡已创建（重启 AstrBot 生效）', 'success');
+    closeModal(); loadPersona();
+  } catch (e) { showToast(e.message); }
+}
+
+async function deletePersona(personaId) {
+  if (!confirm('确定删除角色卡 "' + personaId + '"？')) return;
+  try {
+    await api('/persona/delete', { method: 'POST', body: JSON.stringify({ persona_id: personaId }) });
+    showToast('已删除', 'success'); loadPersona();
+  } catch (e) { showToast(e.message); }
+}
+
+// ── Modal (worldbook create only) ──
+function openModal() { qs('#modal').classList.add('open'); }
+function closeModal() { qs('#modal').classList.remove('open'); modalState = null; }
+qs('#modal').addEventListener('click', e => { if (e.target === qs('#modal')) closeModal(); });
+
+// ── Worldbook (accordion) ──
+async function loadWB() {
+  const el = qs('#wb-list');
+  try {
+    const data = await api('/wb/list');
+    const wbs = data.worldbooks || [];
+    if (wbs.length === 0) { el.innerHTML = '<div class="empty">没有世界书，请创建一个。</div>'; return; }
+    el.innerHTML = wbs.map(wb => {
+      const nameEsc = esc(wb.name);
+      return `<div class="wb-item">
+        <div class="wb-header" onclick="toggleWB('${nameEsc}')" id="wb-hdr-${nameEsc}">
+          <div class="wb-header-left">
+            <span class="arrow">▶</span>
+            <span class="wb-name">${nameEsc}</span>
+            ${wb.description ? `<span class="wb-desc">${esc(wb.description)}</span>` : ''}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="wb-meta">${wb.entry_count} 条</span>
+            <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();deleteWB('${nameEsc}')">删除</button>
+          </div>
+        </div>
+        <div class="wb-body" id="wb-body-${nameEsc}">
+          <div class="wb-inner" id="wb-inner-${nameEsc}">
+            <div class="toolbar">
+              <button class="btn btn-sm btn-primary" onclick="openWBEntryDrawer('${nameEsc}', null)">+ 新建条目</button>
+              <span style="color:var(--text-muted);font-size:13px">加载中...</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+    // Auto-load entries for first worldbook
+    if (wbs.length > 0) toggleWB(esc(wbs[0].name));
+  } catch (e) { el.innerHTML = `<div class="empty">加载失败: ${esc(e.message)}</div>`; }
+}
+
+async function refreshWB() {
+  const btn = qs('#btn-refresh-wb');
+  btn.disabled = true; btn.textContent = '⟳ 刷新中...';
+  try {
+    await api('/wb/reload', { method: 'POST' });
+    await loadWB();
+    btn.textContent = '✓ 已刷新';
+  } catch (e) { btn.textContent = '✗ 失败'; showToast(e.message); }
+  setTimeout(() => { btn.disabled = false; btn.textContent = '⟳ 刷新'; }, 2000);
+}
+
+let _wbOpenId = null;
+async function toggleWB(name) {
+  const body = document.getElementById('wb-body-' + name);
+  const hdr = document.getElementById('wb-hdr-' + name);
+  if (!body || !hdr) return;
+  const isOpen = body.classList.contains('open');
+  // Close previous
+  if (_wbOpenId && _wbOpenId !== name) {
+    const prev = document.getElementById('wb-body-' + _wbOpenId);
+    const prevHdr = document.getElementById('wb-hdr-' + _wbOpenId);
+    if (prev) prev.classList.remove('open');
+    if (prevHdr) prevHdr.classList.remove('open');
+  }
+  if (isOpen) {
+    body.classList.remove('open');
+    hdr.classList.remove('open');
+    _wbOpenId = null;
+    return;
+  }
+  body.classList.add('open');
+  hdr.classList.add('open');
+  _wbOpenId = name;
+  // Load entries if not loaded
+  const inner = document.getElementById('wb-inner-' + name);
+  if (inner && !inner.dataset.loaded) {
+    inner.dataset.loaded = '1';
+    try {
+      const wb = await api('/wb/get', { method: 'POST', body: JSON.stringify({ name: name }) });
+      wbCache[name] = wb;
+      const entries = wb.entries || [];
+      inner.innerHTML = `
+        <div class="toolbar">
+          <button class="btn btn-sm btn-primary" onclick="openWBEntryDrawer('${esc(name)}', null)">+ 新建条目</button>
+          <span style="color:var(--text-muted);font-size:13px">共 ${entries.length} 条</span>
+        </div>
+        ${entries.length === 0 ? '<div class="empty">没有条目</div>' : entries.map(e => `
+          <div class="wb-entry-card">
+            <div class="wb-entry-header">
+              <div>
+                <div class="wb-entry-title">${esc(e.title || e.id || '(无标题)')}</div>
+                <div class="wb-entry-id">${esc(e.id||'')}</div>
+              </div>
+              <div class="wb-entry-meta">
+                ${e.is_constant ? '<span class="badge badge-constant">常驻</span>' : ''}
+                ${e.enabled === false ? '<span class="badge badge-disabled">禁用</span>' : ''}
+                <button class="btn btn-sm btn-outline btn-icon" onclick="event.stopPropagation();openWBEntryDrawer('${esc(name)}','${esc(e.id||'')}')" title="编辑">✎</button>
+                <button class="btn btn-sm btn-danger btn-icon" onclick="event.stopPropagation();deleteWBEntry('${esc(name)}','${esc(e.id||'')}')" title="删除">×</button>
+              </div>
+            </div>
+            ${(e.keys||[]).length ? `<div class="wb-entry-keys">${e.keys.map(k=>`<span class="tag">${esc(k)}</span>`).join('')}</div>` : ''}
+            ${e.content ? `<div class="wb-entry-content">${esc(e.content.substring(0,300))}${e.content.length>300?'…':''}</div>` : ''}
+          </div>
+        `).join('')}
+      `;
+    } catch(e) { showToast(e.message); }
+  }
+}
+
+async function deleteWB(name) {
+  if (!confirm(`确定删除世界书 "${name}"？此操作不可撤销。`)) return;
+  try {
+    await api('/wb/delete', { method: 'POST', body: JSON.stringify({ name }) });
+    showToast('已删除', 'success'); loadWB();
+  } catch (e) { showToast(e.message); }
+}
+
+// ── Worldbook entry drawer ──
+let _wbEntryTagInput = null;
+
+function openWBEntryDrawer(wbName, entryId) {
+  const wb = wbCache[wbName];
+  const entry = entryId ? (wb.entries || []).find(e => e.id === entryId) : null;
+  const isNew = !entry;
+  qs('#drawerTitle').textContent = isNew ? `新建条目 - ${wbName}` : `编辑条目 - ${wbName}`;
+  qs('#drawerBody').innerHTML = `
+    <div class="form-group"><label>标题</label><input id="f-we-title" value="${esc(entry ? (entry.title||'') : '')}"></div>
+    <div class="form-group"><label>ID${isNew ? '（留空自动生成）' : ''}</label><input id="f-we-id" value="${esc(entry ? (entry.id||'') : '')}" ${!isNew?'readonly':''} placeholder="${isNew ? '唯一标识' : ''}" ${!isNew?'style="background:var(--surface)"':''}></div>
+    <div class="form-group"><label>触发关键词</label><div id="tag-input-we"></div></div>
+    <div class="form-group"><label>内容</label><textarea id="f-we-content" rows="6">${esc(entry ? (entry.content||'') : '')}</textarea></div>
+    <div class="form-check"><input type="checkbox" id="f-we-const" ${entry?.is_constant?'checked':''}><label for="f-we-const">常驻</label></div>
+    <div class="form-check"><input type="checkbox" id="f-we-enabled" ${(entry ? entry.enabled : true)!==false?'checked':''}><label for="f-we-enabled">启用</label></div>
+    <input type="hidden" id="f-we-wbname" value="${esc(wbName)}">
+  `;
+  drawerMode = isNew ? 'wb-create' : 'wb-edit';
+  openDrawer();
+  setTimeout(() => {
+    _wbEntryTagInput = createTagInput('tag-input-we', entry ? (entry.keys||[]) : [], '输入关键词，回车添加');
+  }, 50);
+}
+
+async function saveDrawer() {
+  // KB save
+  if (drawerMode === 'create' || drawerMode === 'edit') {
+    const entry_id = qs('#f-eid').value.trim();
+    const category = qs('#f-cat').value.trim();
+    const name = qs('#f-name').value.trim() || undefined;
+    const content = qs('#f-content').value.trim();
+    const priority = parseInt(qs('#f-prio').value) || 5;
+    const is_constant = qs('#f-const').checked;
+    const enabled = qs('#f-enabled').checked;
+    const keywords = _drawerTagInput ? _drawerTagInput.getTags() : [];
+    if (!entry_id || !category || !content) { showToast('请填写条目ID、分类和内容'); return; }
+    if (!keywords.length) { showToast('请至少填写一个关键词'); return; }
+    try {
+      const body = { entry_id, category, name, keywords, content, priority, is_constant, enabled };
+      if (drawerMode === 'create') await api('/kb/create', { method: 'POST', body: JSON.stringify(body) });
+      else await api('/kb/update', { method: 'POST', body: JSON.stringify(body) });
+      showToast(drawerMode === 'create' ? '条目已创建' : '条目已更新', 'success');
+      closeDrawer(); loadKB();
+    } catch (e) { showToast(e.message); }
+    return;
+  }
+  // WB entry save
+  if (drawerMode === 'wb-create' || drawerMode === 'wb-edit') {
+    const name = qs('#f-we-wbname').value;
+    const title = qs('#f-we-title').value.trim();
+    const id = qs('#f-we-id').value.trim() || Math.random().toString(36).slice(2, 10);
+    const keys = _wbEntryTagInput ? _wbEntryTagInput.getTags() : [];
+    const content = qs('#f-we-content').value;
+    const is_constant = qs('#f-we-const').checked;
+    const enabled = qs('#f-we-enabled').checked;
+    const entry = { id, title, keys, content, is_constant, enabled };
+    try {
+      if (drawerMode === 'wb-create')
+        await api('/wb/entry/create', { method: 'POST', body: JSON.stringify({ name, entry }) });
+      else
+        await api('/wb/entry/update', { method: 'POST', body: JSON.stringify({ name, entry_id: id, entry }) });
+      showToast('条目已保存', 'success');
+      closeDrawer();
+      // Refresh the accordion content
+      const inner = document.getElementById('wb-inner-' + esc(name));
+      if (inner) { inner.dataset.loaded = ''; toggleWB(esc(name)); }
+    } catch (e) { showToast(e.message); }
+    return;
+  }
+}
+
+async function deleteWBEntry(wbName, entryId) {
+  if (!confirm('确定删除此条目？')) return;
+  try {
+    await api('/wb/entry/delete', { method: 'POST', body: JSON.stringify({ name: wbName, entry_id: entryId }) });
+    showToast('已删除', 'success');
+    const inner = document.getElementById('wb-inner-' + esc(wbName));
+    if (inner) { inner.dataset.loaded = ''; toggleWB(esc(wbName)); }
+  } catch (e) { showToast(e.message); }
+}
+
+// ── Modal save (worldbook create only) ──
+function openWBCreate() {
+  modalState = { type: 'wb-create' };
+  qs('#modal-title').textContent = '新建世界书';
+  qs('#modal-body').innerHTML = `
+    <div class="form-group"><label>名称（英文、数字、中文、下划线、短横）</label><input id="f-wb-name" placeholder="my_world"></div>
+    <div class="form-group"><label>描述（可选）</label><input id="f-wb-desc" placeholder="世界书简要描述"></div>
+  `;
+  qs('#modal-save').textContent = '创建'; openModal();
+}
+async function saveWB() {
+  const name = qs('#f-wb-name').value.trim();
+  const desc = qs('#f-wb-desc').value.trim();
+  if (!name) { showToast('请输入名称'); return; }
+  try {
+    await api('/wb/create', { method: 'POST', body: JSON.stringify({ name, description: desc }) });
+    showToast('世界书已创建', 'success'); closeModal(); loadWB();
+  } catch (e) { showToast(e.message); }
+}
+
+// ── Info ──
+async function loadInfo() {
+  try {
+    const wbData = await api('/wb/list');
+    const wbCount = (wbData.worldbooks || []).length;
+    let kbCount = '—', statsHtml = '';
+    try {
+      const data = await api('/kb/export');
+      const entries = data.entries || data.data?.entries || [];
+      kbCount = Array.isArray(entries) ? entries.length : '—';
+      const categories = {};
+      if (Array.isArray(entries)) {
+        entries.forEach(e => { const c = e.category || '未分类'; categories[c] = (categories[c]||0) + 1; });
+        statsHtml = '\n分类统计:\n' + Object.entries(categories).sort((a,b) => b[1]-a[1]).map(([c,n]) => `  ${c}: ${n}条`).join('\n');
+      }
+    } catch(_) {}
+    qs('#info-content').textContent = [
+      `插件: Quill v6.0 (羽笔)`,
+      `知识库条目: ${kbCount}${statsHtml}`,
+      `世界书数量: ${wbCount}`,
+      `API 路径: ${API}`,
+      `状态: 运行中`,
+    ].join('\n');
+  } catch (_) { qs('#info-content').textContent = '加载信息失败'; }
+}
+
+// ── Init ──
+function quillInit() {
+  loadKBCategories();
+  loadKB();
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', quillInit);
+} else {
+  quillInit();
+}
+</script>
+</body>
+</html>

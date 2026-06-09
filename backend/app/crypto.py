@@ -26,6 +26,17 @@ def create_jwt(payload: dict) -> str:
     return jwt.encode(data, settings.secret_key, algorithm=settings.jwt_algorithm)
 
 
+def create_refresh_token(user_id: int, role: str) -> str:
+    """Create a long-lived refresh token (7 days default)."""
+    data = {
+        "sub": str(user_id),
+        "role": role,
+        "type": "refresh",
+        "exp": datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_expire_days),
+    }
+    return jwt.encode(data, settings.secret_key, algorithm=settings.jwt_algorithm)
+
+
 def decode_jwt(token: str) -> dict:
     try:
         return jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm])

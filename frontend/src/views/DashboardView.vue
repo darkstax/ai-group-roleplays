@@ -331,6 +331,7 @@ onMounted(async () => {
 }
 .quick-btn {
   width: 100%;
+  margin-left: 0 !important;   /* 覆盖 EP 相邻按钮的 margin-left:12px */
   margin-bottom: 10px;
   display: flex;
   align-items: center;

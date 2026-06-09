@@ -4,18 +4,32 @@ import json
 import secrets
 import time
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from app.deps import get_current_user
 from app.database import get_db
 from app.models import SSHRegisterRequest, SSHChallengeRequest, SSHVerifyRequest
 from app.ssh_verify import parse_ssh_public_key, compute_fingerprint, verify_ssh_signature
 from app.crypto import create_jwt
+from app.rate_limiter import RateLimiter
+from app.audit import audit_event
 import aiosqlite
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 _ssh_challenges: dict[str, dict] = {}
 _CHALLENGE_TTL = 60  # seconds
+_CHALLENGE_MAX_SIZE = 5000
+_ssh_challenge_rl = RateLimiter(times=10, window_seconds=60)
+
+
+def _evict_expired_challenges() -> None:
+    """Remove expired SSH challenges. Reject if store is full."""
+    now = time.time()
+    expired = [k for k, v in _ssh_challenges.items() if now - v["created_at"] > _CHALLENGE_TTL]
+    for k in expired:
+        del _ssh_challenges[k]
+    if len(_ssh_challenges) >= _CHALLENGE_MAX_SIZE:
+        raise HTTPException(503, "Challenge store full, try again later")
 
 
 @router.post("/ssh/register")
@@ -68,7 +82,7 @@ async def delete_ssh_key(
 
 
 @router.post("/ssh/challenge")
-async def ssh_challenge(req: SSHChallengeRequest, db: aiosqlite.Connection = Depends(get_db)):
+async def ssh_challenge(req: SSHChallengeRequest, request: Request, db: aiosqlite.Connection = Depends(get_db), _rl: None = Depends(_ssh_challenge_rl.depends)):
     # Find user by fingerprint match (LIKE on JSON column avoids full-scan-per-key)
     all_users = await db.execute_fetchall(
         "SELECT id, ssh_public_keys FROM users WHERE ssh_public_keys LIKE ?",
@@ -88,6 +102,7 @@ async def ssh_challenge(req: SSHChallengeRequest, db: aiosqlite.Connection = Dep
         raise HTTPException(404, "Key not found")
 
     nonce = secrets.token_bytes(32)
+    _evict_expired_challenges()
     _ssh_challenges[req.fingerprint] = {
         "challenge": nonce,
         "user_id": target_user["id"],

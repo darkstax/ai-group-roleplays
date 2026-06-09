@@ -6,6 +6,7 @@ Challenges are stored in-memory — single-process only, lost on restart (accept
 """
 import json
 import base64
+import time
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.deps import get_current_user
@@ -13,6 +14,7 @@ from app.database import get_db
 from app.crypto import create_jwt, encrypt_blob_key_for_passkey, decrypt_blob_key_for_passkey
 from app.models import PasskeyLoginVerifyRequest
 from app.config import settings
+from app.rate_limiter import RateLimiter
 import aiosqlite
 
 from webauthn import (
@@ -33,8 +35,36 @@ logger = logging.getLogger("uvicorn.error")
 
 router = APIRouter()
 
-# In-memory challenge store (server restart clears — acceptable for this app)
-_pending_challenges: dict[str, bytes] = {}  # key: f"reg:{user_id}" or f"auth:{username}"
+# In-memory challenge store with TTL (server restart clears — acceptable for this app)
+_CHALLENGE_TTL = 300  # 5 minutes
+_CHALLENGE_MAX_SIZE = 5000
+_pending_challenges: dict[str, tuple[bytes, float]] = {}  # key -> (challenge, expire_ts)
+_passkey_login_rl = RateLimiter(times=10, window_seconds=60)
+
+
+def _set_challenge(key: str, challenge: bytes) -> None:
+    """Store a challenge with TTL. Evict expired entries if store is full."""
+    now = time.monotonic()
+    # Evict expired entries
+    expired = [k for k, (_, exp) in _pending_challenges.items() if exp < now]
+    for k in expired:
+        del _pending_challenges[k]
+    # Reject if still over limit
+    if len(_pending_challenges) >= _CHALLENGE_MAX_SIZE:
+        logger.error("Challenge store full (%d entries), rejecting new challenge", _CHALLENGE_MAX_SIZE)
+        raise HTTPException(503, "Challenge store full, try again later")
+    _pending_challenges[key] = (challenge, now + _CHALLENGE_TTL)
+
+
+def _pop_challenge(key: str) -> bytes | None:
+    """Retrieve and remove a challenge. Returns None if missing or expired."""
+    entry = _pending_challenges.pop(key, None)
+    if entry is None:
+        return None
+    challenge, expire_ts = entry
+    if time.monotonic() > expire_ts:
+        return None
+    return challenge
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -84,7 +114,7 @@ async def passkey_register_options(
         exclude_credentials=exclude if exclude else None,
     )
 
-    _pending_challenges[f"reg:{user['id']}"] = options.challenge
+    _set_challenge(f"reg:{user['id']}", options.challenge)
 
     return json.loads(options_to_json(options))
 
@@ -97,7 +127,7 @@ async def passkey_register_verify(
 ):
     """Verify passkey registration response and store the credential."""
     challenge_key = f"reg:{user['id']}"
-    expected_challenge = _pending_challenges.pop(challenge_key, None)
+    expected_challenge = _pop_challenge(challenge_key)
     if not expected_challenge:
         raise HTTPException(400, "No pending registration challenge")
 
@@ -140,6 +170,7 @@ async def passkey_register_verify(
 async def passkey_login_options(
     request: Request,
     db: aiosqlite.Connection = Depends(get_db),
+    _rl: None = Depends(_passkey_login_rl.depends),
 ):
     """Generate WebAuthn authentication options.
 
@@ -170,7 +201,7 @@ async def passkey_login_options(
             allow_credentials=allow,
             user_verification=UserVerificationRequirement.PREFERRED,
         )
-        _pending_challenges[f"auth:{username}"] = options.challenge
+        _set_challenge(f"auth:{username}", options.challenge)
         return json.loads(options_to_json(options))
     else:
         # Usernameless flow: return ALL passkey credentials so browser can pick
@@ -188,7 +219,7 @@ async def passkey_login_options(
             allow_credentials=all_creds if all_creds else None,
             user_verification=UserVerificationRequirement.PREFERRED,
         )
-        _pending_challenges["auth:"] = options.challenge
+        _set_challenge("auth:", options.challenge)
         return json.loads(options_to_json(options))
 
 
@@ -218,7 +249,7 @@ async def passkey_login_verify(
 
     if req.username:
         # Username-based flow
-        expected_challenge = _pending_challenges.pop(f"auth:{req.username}", None)
+        expected_challenge = _pop_challenge(f"auth:{req.username}")
         if not expected_challenge:
             raise HTTPException(400, "No pending authentication challenge")
 
@@ -239,7 +270,7 @@ async def passkey_login_verify(
                 continue
     else:
         # Usernameless flow: search all users
-        expected_challenge = _pending_challenges.pop("auth:", None)
+        expected_challenge = _pop_challenge("auth:")
         if not expected_challenge:
             raise HTTPException(400, "No pending authentication challenge")
 

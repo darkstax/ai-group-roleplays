@@ -1,11 +1,15 @@
 import aiosqlite
 from app.config import settings
 from pathlib import Path
+import logging
+
+logger = logging.getLogger("uvicorn.error")
 
 _db: aiosqlite.Connection | None = None
 
 
-async def get_db() -> aiosqlite.Connection:
+async def _ensure_db() -> aiosqlite.Connection:
+    """Return the shared DB connection, creating it on first call."""
     global _db
     if _db is None:
         Path(settings.database_path).parent.mkdir(parents=True, exist_ok=True)
@@ -16,8 +20,21 @@ async def get_db() -> aiosqlite.Connection:
     return _db
 
 
+async def get_db():
+    """FastAPI dependency — yields shared DB connection; auto-rollback on error."""
+    db = await _ensure_db()
+    try:
+        yield db
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        raise
+
+
 async def init_db():
-    db = await get_db()
+    db = await _ensure_db()
     schema_path = Path(__file__).parent / "schema.sql"
     await db.executescript(schema_path.read_text(encoding="utf-8"))
     # Migrate: add missing columns
@@ -27,8 +44,6 @@ async def init_db():
 
 async def _migrate_columns(db: aiosqlite.Connection):
     """Add columns that were added after the table was first created."""
-    import logging
-    logger = logging.getLogger("uvicorn.error")
     migrations = [
         ("characters", "model", "TEXT DEFAULT ''"),
         ("characters", "temperature", "REAL DEFAULT 0.7"),

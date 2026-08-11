@@ -16,7 +16,7 @@ export async function buildFrontend(distDir: string): Promise<void> {
     const child = spawn(npm, ["run", "build"], {
       cwd: frontendDir,
       stdio: ["ignore", "pipe", "pipe"],
-      shell: true,
+      shell: process.platform === "win32",
     });
 
     let stderr = "";

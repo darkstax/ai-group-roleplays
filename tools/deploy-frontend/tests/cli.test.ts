@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { run } from "../src/cli.js";
-import { setVerbose } from "../src/logger.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-// ---------------------------------------------------------------------------
-// Capture console.log output for dry-run assertions
-// ---------------------------------------------------------------------------
+import { run } from "../src/cli.js";
+import { setQuiet, setVerbose } from "../src/logger.js";
+
+
 let logSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -14,137 +16,97 @@ beforeEach(() => {
 afterEach(() => {
   logSpy.mockRestore();
   setVerbose(false);
+  setQuiet(false);
+  process.exitCode = 0;
 });
 
 describe("run()", () => {
-  // ---- default command resolution ----
+  it("prints the default full plan without executing in dry-run mode", async () => {
+    const config = await run(["--dry-run"]);
+    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
 
-  it("resolves empty args to command='full'", () => {
-    const cfg = run([]);
-    expect(cfg.command).toBe("full");
+    expect(config.command).toBe("full");
+    expect(output.plan).toEqual(["build", "auth", "deploy", "status"]);
+    expect(output.apiPrefix).toBe("/api/admin/frontend");
+    expect(output.busyAttempts).toBe(5);
+    expect(output.busyIntervalMs).toBe(1000);
   });
 
-  it("resolves explicit 'full' command", () => {
-    const cfg = run(["full"]);
-    expect(cfg.command).toBe("full");
-  });
-
-  it("resolves each valid command", () => {
-    for (const cmd of ["full", "build", "deploy", "status", "restart", "verify"] as const) {
-      const cfg = run([cmd]);
-      expect(cfg.command).toBe(cmd);
+  it("resolves every supported command in dry-run mode", async () => {
+    for (const command of [
+      "full",
+      "build",
+      "deploy",
+      "status",
+      "rollback",
+      "doctor",
+      "restart",
+      "verify",
+    ] as const) {
+      const config = await run([command, "--dry-run"]);
+      expect(config.command).toBe(command);
     }
   });
 
-  // ---- flag wiring to config ----
-
-  it("wires --verbose to config.verbose", () => {
-    const cfg = run(["--verbose"]);
-    expect(cfg.verbose).toBe(true);
-  });
-
-  it("wires --skip-build to config.skipBuild", () => {
-    const cfg = run(["--skip-build"]);
-    expect(cfg.skipBuild).toBe(true);
-  });
-
-  it("wires --dry-run to config.dryRun", () => {
-    const cfg = run(["--dry-run"]);
-    expect(cfg.dryRun).toBe(true);
-  });
-
-  it("wires --json to config.json", () => {
-    const cfg = run(["--json"]);
-    expect(cfg.json).toBe(true);
-  });
-
-  it("wires --server to config.server", () => {
-    const cfg = run(["--server", "https://custom.example"]);
-    expect(cfg.server).toBe("https://custom.example");
-  });
-
-  it("wires --token to config.token", () => {
-    const cfg = run(["--token", "abc123"]);
-    expect(cfg.token).toBe("abc123");
-  });
-
-  it("defaults config fields when no flags given", () => {
-    const cfg = run([]);
-    expect(cfg.server).toBe("https://chat.example.com");
-    expect(cfg.skipBuild).toBe(false);
-    expect(cfg.verbose).toBe(false);
-    expect(cfg.dryRun).toBe(false);
-    expect(cfg.json).toBe(false);
-    expect(cfg.token).toBeUndefined();
-  });
-
-  // ---- dry-run output ----
-
-  it("outputs JSON to stdout when --dry-run is set", () => {
-    run(["--dry-run"]);
-    expect(logSpy).toHaveBeenCalledOnce();
-    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(output.dryRun).toBe(true);
-  });
-
-  it("dry-run output includes config fields and plan", () => {
-    run(["--dry-run"]);
-    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(output).toHaveProperty("command");
-    expect(output).toHaveProperty("server");
-    expect(output).toHaveProperty("distDir");
-    expect(output).toHaveProperty("skipBuild");
-    expect(output).toHaveProperty("verbose");
-    expect(output).toHaveProperty("dryRun");
-    expect(output).toHaveProperty("json");
-    expect(output).toHaveProperty("keyPath");
-    expect(output).toHaveProperty("plan");
-    expect(Array.isArray(output.plan)).toBe(true);
-  });
-
-  it("dry-run default plan is [build, auth, deploy, status]", () => {
-    run(["--dry-run"]);
-    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(output.plan).toEqual(["build", "auth", "deploy", "status"]);
-  });
-
-  it("dry-run with --skip-build omits build step from plan", () => {
-    run(["--dry-run", "--skip-build"]);
+  it("omits build from a skip-build dry run", async () => {
+    await run(["--dry-run", "--skip-build"]);
     const output = JSON.parse(logSpy.mock.calls[0][0] as string);
     expect(output.plan).toEqual(["auth", "deploy", "status"]);
   });
 
-  it("dry-run with explicit 'full' command still works", () => {
-    run(["full", "--dry-run"]);
+  it("prints the command-specific rollback plan", async () => {
+    await run(["rollback", "--dry-run"]);
     const output = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(output.command).toBe("full");
-    expect(output.plan).toEqual(["build", "auth", "deploy", "status"]);
+    expect(output.plan).toEqual(["auth", "rollback"]);
   });
 
-  it("dry-run respects command + flags combined", () => {
-    run(["build", "--dry-run", "--verbose"]);
-    const cfg_raw = JSON.parse(logSpy.mock.calls[0][0] as string);
-    expect(cfg_raw.command).toBe("build");
-    expect(cfg_raw.verbose).toBe(true);
-    expect(cfg_raw.dryRun).toBe(true);
+  it("prints every read-only doctor step in dry-run mode", async () => {
+    await run(["doctor", "--dry-run"]);
+    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
+    expect(output.plan).toEqual(["local", "auth", "status", "verify"]);
   });
 
-  // ---- non-dry-run behavior ----
+  it("does not expose a supplied token in dry-run output", async () => {
+    await run(["--dry-run", "--token", "secret-token"]);
+    const output = JSON.parse(logSpy.mock.calls[0][0] as string);
+    expect(output.tokenProvided).toBe(true);
+    expect(JSON.stringify(output)).not.toContain("secret-token");
+  });
 
-  it("does not output dry-run JSON when --dry-run is not set", () => {
-    run([]);
-    // Should not log the JSON plan
-    for (const call of logSpy.mock.calls) {
-      const msg = call[0] as string;
-      // Non-dry-run mode doesn't print JSON; the entry point handles that
-      // but in tests we only call run(), not the entry-point block
-      expect(() => JSON.parse(msg)).toThrow();
+  it("reports the selected config file without exposing secret material", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-config-"));
+    const configFile = path.join(dir, "deploy.json");
+    try {
+      fs.writeFileSync(configFile, JSON.stringify({
+        server: "https://configured.example",
+        key: "./deploy-key",
+      }));
+      await run(["--dry-run", "--config", configFile, "--token", "secret-token"]);
+      const output = JSON.parse(logSpy.mock.calls[0][0] as string);
+      expect(output.configPath).toBe(configFile);
+      expect(output.server).toBe("https://configured.example");
+      expect(output.keyPath).toBe(path.join(dir, "deploy-key"));
+      expect(output.verify).toBe(false);
+      expect(output.verifyUrl).toBe("https://configured.example/");
+      expect(output.expectStatus).toBe(200);
+      expect(JSON.stringify(output)).not.toContain("secret-token");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  // ---- invalid command ----
+  it("prints help without executing a command", async () => {
+    const config = await run(["--help"]);
+    expect(config.help).toBe(true);
+    expect(logSpy.mock.calls[0][0]).toContain("deploy-frontend [command]");
+    expect(process.exitCode).toBe(0);
+  });
 
-  it("throws on invalid command", () => {
-    expect(() => run(["bogus"])).toThrow("Unknown command: bogus");
+  it("rejects invalid commands", async () => {
+    await expect(run(["bogus"])).rejects.toThrow("Unknown command: bogus");
+  });
+
+  it("rejects unknown options", async () => {
+    await expect(run(["--dry-rnu"])).rejects.toThrow("Unknown option: --dry-rnu");
   });
 });

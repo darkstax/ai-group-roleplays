@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { ensureDistOrThrow } from "../src/tarball.js";
+import { ensureDistOrThrow, frontendReleaseId } from "../src/tarball.js";
 
 describe("ensureDistOrThrow", () => {
   let tmpDir: string;
@@ -29,5 +29,16 @@ describe("ensureDistOrThrow", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-test-"));
     fs.writeFileSync(path.join(tmpDir, "index.html"), "<html></html>");
     expect(() => ensureDistOrThrow(tmpDir)).not.toThrow();
+  });
+
+  it("matches the backend release fingerprint regardless of input file order", () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-test-"));
+    fs.mkdirSync(path.join(tmpDir, "dir"));
+    fs.writeFileSync(path.join(tmpDir, "dir", "b.bin"), Buffer.from([0, 255]));
+    fs.writeFileSync(path.join(tmpDir, "a.txt"), "A");
+
+    const expected = "sha256:3c9e00eee57c43dbb603eed3a4a36f62f759db7f6e288fd24db05dd68333cb63";
+    expect(frontendReleaseId(tmpDir, ["dir/b.bin", "a.txt"])).toBe(expected);
+    expect(frontendReleaseId(tmpDir, ["a.txt", "dir/b.bin"])).toBe(expected);
   });
 });

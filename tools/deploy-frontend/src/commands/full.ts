@@ -2,14 +2,14 @@
 // Full pipeline orchestration (Task 6)
 // ---------------------------------------------------------------------------
 
-import { ensureDistOrThrow, collectFiles } from "../tarball.js";
-import { createTarGz } from "../tar.js";
+import { ensureDistOrThrow } from "../tarball.js";
 import { authWithSshKey } from "../authClient.js";
-import { uploadDist, getFrontendStatus } from "../deployClient.js";
+import { rollbackFrontend } from "../deployClient.js";
 import { verifyDeployment } from "../verifier.js";
 import { log, error } from "../logger.js";
 import type { AppConfig } from "../config.js";
 import { buildFrontend } from "./build.js";
+import { deployPreparedFrontend } from "./deploy.js";
 
 /**
  * A single step name in the full deployment pipeline.
@@ -99,32 +99,73 @@ export async function runFullPipeline(config: AppConfig): Promise<void> {
     config.token,
   );
 
-  // 4. Deploy
-  const files = collectFiles(config.distDir);
-  log("pack", `${files.length} files → tar.gz`);
-  const tarData = await createTarGz(config.distDir, files);
-  await uploadDist(config.server, tarData, token);
+  // 4. Deploy and prove the active files match the local dist tree.
+  const deployment = await deployPreparedFrontend(config, token);
+  printStatusSummary(deployment.status, config);
 
-  // 5. Status
-  const status = await getFrontendStatus(config.server, token);
-  printStatusSummary(status, config);
-
-  // 6. Restart (optional)
+  // 5. Restart (optional)
   if (config.restart) {
     const { restartContainer } = await import("../restartRunner.js");
     await restartContainer(config);
   }
 
-  // 7. Verify (optional)
+  // 6. Verify (optional)
   if (config.verify) {
-    const ok = await verifyDeployment(config.verifyUrl, config.expectStatus);
+    const ok = await verifyDeployment(config.verifyUrl, config.expectStatus, {
+      attempts: config.verifyAttempts,
+      intervalMs: config.verifyIntervalMs,
+    });
     if (!ok) {
       error("verify", "deployment verification FAILED");
-      process.exitCode = 1;
+      await recoverFailedDeployment(
+        config,
+        token,
+        deployment.upload.rollback_available,
+      );
     }
   }
 
   log("done", "frontend deployed");
+}
+
+async function recoverFailedDeployment(
+  config: AppConfig,
+  token: string,
+  rollbackAvailable: boolean,
+): Promise<never> {
+  if (!config.rollbackOnVerifyFailure) {
+    throw new Error("Deployment verification failed; automatic rollback is disabled");
+  }
+  if (!rollbackAvailable) {
+    throw new Error("Deployment verification failed; no previous frontend is available for rollback");
+  }
+
+  log("rollback", "verification failed; restoring the previous frontend");
+  try {
+    await rollbackFrontend(
+      config.server,
+      token,
+      config.apiPrefix,
+      {
+        attempts: config.busyAttempts,
+        intervalMs: config.busyIntervalMs,
+      },
+    );
+  } catch (rollbackError: any) {
+    throw new Error(
+      `Deployment verification failed and automatic rollback failed: ${rollbackError.message}`,
+    );
+  }
+  const recovered = await verifyDeployment(config.verifyUrl, config.expectStatus, {
+    attempts: config.verifyAttempts,
+    intervalMs: config.verifyIntervalMs,
+  });
+  if (!recovered) {
+    throw new Error(
+      "Deployment verification failed; rollback completed but the public URL is still unhealthy",
+    );
+  }
+  throw new Error("Deployment verification failed; previous frontend restored");
 }
 
 // ---------------------------------------------------------------------------
@@ -132,7 +173,13 @@ export async function runFullPipeline(config: AppConfig): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function printStatusSummary(
-  status: { file_count: number; total_size_mb: number; last_modified: string | null; files?: string[] },
+  status: {
+    file_count: number;
+    total_size_mb: number;
+    last_modified: string | null;
+    files?: string[];
+    release_id: string | null;
+  },
   config: AppConfig,
 ): void {
   if (config.json) {
@@ -141,6 +188,7 @@ function printStatusSummary(
         file_count: status.file_count,
         total_size_mb: status.total_size_mb,
         last_modified: status.last_modified,
+        release_id: status.release_id,
         has_index: status.files?.includes("index.html") ?? false,
       }),
     );
@@ -151,6 +199,7 @@ function printStatusSummary(
     "status",
     `file_count=${status.file_count}, ` +
       `size=${status.total_size_mb.toFixed(2)} MB, ` +
-      `modified=${status.last_modified ?? "unknown"}`,
+      `modified=${status.last_modified ?? "unknown"}, ` +
+      `release=${status.release_id ?? "unknown"}`,
   );
 }

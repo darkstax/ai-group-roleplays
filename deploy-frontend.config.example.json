@@ -1,0 +1,12 @@
+{
+  "server": "https://chat.example.com",
+  "apiPrefix": "/api/admin/frontend",
+  "dist": "./frontend/dist",
+  "key": "~/.ssh/id_ed25519",
+  "verify": true,
+  "verifyAttempts": 5,
+  "verifyIntervalMs": 1000,
+  "busyAttempts": 5,
+  "busyIntervalMs": 1000,
+  "rollbackOnVerifyFailure": true
+}

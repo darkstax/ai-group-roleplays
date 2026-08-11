@@ -10,14 +10,30 @@ function pad(n: number | string, width: number): string {
   return String(n).padStart(width, "0");
 }
 
-/**
- * Create a POSIX tar header block (512 bytes).
- * Supports regular files only. Name is limited to 100 chars.
- */
+function splitTarPath(input: string): { name: string; prefix: string } {
+  const normalized = input.replace(/\\/g, "/");
+  if (Buffer.byteLength(normalized) <= 100) {
+    return { name: normalized, prefix: "" };
+  }
+
+  let separator = normalized.lastIndexOf("/");
+  while (separator > 0) {
+    const prefix = normalized.slice(0, separator);
+    const name = normalized.slice(separator + 1);
+    if (Buffer.byteLength(prefix) <= 155 && Buffer.byteLength(name) <= 100) {
+      return { name, prefix };
+    }
+    separator = normalized.lastIndexOf("/", separator - 1);
+  }
+
+  throw new Error(`Tar path cannot be represented safely: ${normalized}`);
+}
+
+/** Create a POSIX ustar header block for a regular file. */
 function tarHeader(name: string, size: number): Buffer {
   const buf = Buffer.alloc(512, 0);
-  // name (100 bytes)
-  Buffer.from(name).copy(buf, 0, 0, Math.min(name.length, 100));
+  const tarPath = splitTarPath(name);
+  Buffer.from(tarPath.name).copy(buf, 0);
   // mode (8 bytes) — 0644
   Buffer.from("0000644\0").copy(buf, 100);
   // uid (8 bytes)
@@ -30,6 +46,10 @@ function tarHeader(name: string, size: number): Buffer {
   Buffer.from(pad(Math.floor(Date.now() / 1000).toString(8), 11) + "\0").copy(buf, 136);
   // typeflag — '0' for regular file
   buf[156] = 0x30;
+  // POSIX ustar marker, version, and optional path prefix.
+  Buffer.from("ustar\0").copy(buf, 257);
+  Buffer.from("00").copy(buf, 263);
+  if (tarPath.prefix) Buffer.from(tarPath.prefix).copy(buf, 345);
   // checksum (8 bytes) — compute later
   // Fill with spaces, compute, then write
   Buffer.from("        ").copy(buf, 148);
@@ -59,10 +79,8 @@ export async function createTarGz(dir: string, files: string[]): Promise<Buffer>
   for (const file of files.sort()) {
     const fullPath = path.join(dir, file);
     const content = fs.readFileSync(fullPath);
-    const unixName = file.replace(/\\/g, "/");
-
     // Tar header
-    chunks.push(tarHeader(unixName, content.length));
+    chunks.push(tarHeader(file, content.length));
     // File content
     chunks.push(content);
     // Zero-pad to 512-byte boundary

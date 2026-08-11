@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { log } from "./logger.js";
 import { apiRequest } from "./httpClient.js";
@@ -98,7 +98,7 @@ function signChallenge(keyPath: string, challengeB64: string, passphrase?: strin
       chalFile,
     ];
     const sshKeygen = process.platform === "win32" ? "ssh-keygen.exe" : "ssh-keygen";
-    execSync(`"${sshKeygen}" ${args.map(a => `"${a}"`).join(" ")}`, {
+    execFileSync(sshKeygen, args, {
       stdio: "pipe",
       timeout: 15_000,
     });
@@ -107,10 +107,8 @@ function signChallenge(keyPath: string, challengeB64: string, passphrase?: strin
     if (!fs.existsSync(sigFile)) {
       throw new Error("ssh-keygen did not produce a signature file");
     }
-    // Read SSH-SIGN and extract raw signature bytes
-    const sigWrapper = fs.readFileSync(sigFile);
-    const sigRaw = extractRawSig(sigWrapper, challengeB64);
-    return sigRaw.toString("base64");
+    // ssh-keygen writes an ASCII-armored SSHSIG file; the API transports its binary form.
+    return readSshsigFile(sigFile).toString("base64");
   } finally {
     for (const f of [chalFile, chalFile + ".sig"]) {
       try { fs.unlinkSync(f); } catch {}
@@ -118,36 +116,19 @@ function signChallenge(keyPath: string, challengeB64: string, passphrase?: strin
   }
 }
 
-/**
- * Extract raw signature bytes from an SSH-SIGN wrapper.
- *
- * SSH-SIGN wire format (RFC 4251 compatible):
- *   - "SSHSIG" magic (6 bytes)
- *   - u32: namespace length + namespace string
- *   - u32: reserved (0)
- *   - u32: hash algorithm length + hash algorithm string
- *   - u32: raw signature length + raw signature bytes
- */
-function extractRawSig(wrapper: Buffer, b64Challenge: string): Buffer {
-  let offset = 6; // skip "SSHSIG"
-
-  function readU32(): number {
-    const v = wrapper.readUInt32BE(offset);
-    offset += 4;
-    return v;
+function readSshsigFile(sigFile: string): Buffer {
+  const content = fs.readFileSync(sigFile);
+  if (content.subarray(0, 6).toString("ascii") === "SSHSIG") {
+    return content;
   }
-
-  function readString(): string {
-    const len = readU32();
-    const s = wrapper.subarray(offset, offset + len).toString("utf-8");
-    offset += len;
-    return s;
+  const text = content.toString("ascii");
+  const match = text.match(
+    /-----BEGIN SSH SIGNATURE-----\s+([A-Za-z0-9+/=\s]+)-----END SSH SIGNATURE-----/,
+  );
+  if (!match) throw new Error("ssh-keygen produced an invalid SSHSIG file");
+  const decoded = Buffer.from(match[1].replace(/\s+/g, ""), "base64");
+  if (decoded.subarray(0, 6).toString("ascii") !== "SSHSIG") {
+    throw new Error("ssh-keygen signature is missing the SSHSIG header");
   }
-
-  readString(); // namespace (should be "api")
-  readU32();    // reserved
-  readString(); // hash algorithm (should be "sha256" or "sha512")
-  const sigLen = readU32();
-  const sig = wrapper.subarray(offset, offset + sigLen);
-  return sig;
+  return decoded;
 }

@@ -48,7 +48,6 @@ export function apiRequest(
     path: url.pathname + url.search,
     method: opts.method ?? "GET",
     headers,
-    rejectUnauthorized: false, // allow self-signed certs in dev
   };
 
   return new Promise((resolve, reject) => {

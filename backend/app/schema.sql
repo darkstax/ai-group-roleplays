@@ -68,12 +68,25 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id);
 
+CREATE TABLE IF NOT EXISTS content_blobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    content_text TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    ref_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(kind, content_hash)
+);
+
 CREATE TABLE IF NOT EXISTS world_books (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
+    blob_id INTEGER REFERENCES content_blobs(id),
     name TEXT NOT NULL,
     description TEXT DEFAULT '',
     entries_json TEXT NOT NULL DEFAULT '[]',
+    allow_relay INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -81,11 +94,16 @@ CREATE TABLE IF NOT EXISTS world_books (
 CREATE TABLE IF NOT EXISTS characters (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
+    blob_id INTEGER REFERENCES content_blobs(id),
     name TEXT NOT NULL,
     card_text TEXT NOT NULL,
     model TEXT DEFAULT '',
     temperature REAL DEFAULT 0.7,
     avatar_url TEXT DEFAULT '',
+    allow_relay INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_characters_blob_id ON characters(blob_id);
+CREATE INDEX IF NOT EXISTS idx_world_books_blob_id ON world_books(blob_id);

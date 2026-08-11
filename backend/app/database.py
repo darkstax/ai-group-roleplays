@@ -2,6 +2,8 @@ import aiosqlite
 from app.config import settings
 from pathlib import Path
 import logging
+import json
+from app.services.content_blobs import canonical_json, get_or_create_blob
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -64,10 +66,29 @@ async def _migrate_columns(db: aiosqlite.Connection):
     )
     await db.execute("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens(family_id)")
+    await db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS content_blobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            content_text TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            ref_count INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(kind, content_hash)
+        )
+        """
+    )
+
     migrations = [
         ("characters", "model", "TEXT DEFAULT ''"),
         ("characters", "temperature", "REAL DEFAULT 0.7"),
         ("characters", "avatar_url", "TEXT DEFAULT ''"),
+        ("characters", "allow_relay", "INTEGER DEFAULT 0"),
+        ("characters", "blob_id", "INTEGER REFERENCES content_blobs(id)"),
+        ("world_books", "allow_relay", "INTEGER DEFAULT 0"),
+        ("world_books", "blob_id", "INTEGER REFERENCES content_blobs(id)"),
         ("users", "passkey_only_enabled", "INTEGER DEFAULT 0"),
         ("users", "passkey_encrypted_blob_key", "TEXT DEFAULT ''"),
         ("users", "ssh_public_keys", "TEXT DEFAULT '[]'"),
@@ -82,6 +103,29 @@ async def _migrate_columns(db: aiosqlite.Connection):
                 pass  # Column already exists
             else:
                 logger.warning("Migration failed for %s.%s: %s", table, column, e)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_characters_blob_id ON characters(blob_id)")
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_world_books_blob_id ON world_books(blob_id)")
+    await _migrate_library_blobs(db)
+
+
+async def _migrate_library_blobs(db: aiosqlite.Connection):
+    characters = await db.execute_fetchall(
+        "SELECT id, card_text FROM characters WHERE blob_id IS NULL AND card_text IS NOT NULL"
+    )
+    for row in characters:
+        blob_id = await get_or_create_blob(db, "character_card", row["card_text"])
+        await db.execute("UPDATE characters SET blob_id = ? WHERE id = ?", (blob_id, row["id"]))
+
+    world_books = await db.execute_fetchall(
+        "SELECT id, entries_json FROM world_books WHERE blob_id IS NULL AND entries_json IS NOT NULL"
+    )
+    for row in world_books:
+        try:
+            content = canonical_json(json.loads(row["entries_json"] or "[]"))
+        except Exception:
+            content = row["entries_json"] or "[]"
+        blob_id = await get_or_create_blob(db, "world_book_entries", content)
+        await db.execute("UPDATE world_books SET blob_id = ? WHERE id = ?", (blob_id, row["id"]))
 
 
 async def get_db_connection() -> aiosqlite.Connection:

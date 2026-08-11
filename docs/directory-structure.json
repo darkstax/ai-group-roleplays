@@ -3,7 +3,7 @@
   "tree": {
     "backend": {
       "app": {
-        "main.py": "FastAPI 入口，挂载路由和 SPA 静态文件",
+        "main.py": "FastAPI 入口，挂载路由和 SPA 静态文件，设置生产安全头与入口/assets/API 分层缓存策略",
         "config.py": "pydantic-settings 配置",
         "database.py": "SQLite 连接管理 + 迁移",
         "schema.sql": "建表 DDL（database.py 在启动时 executescript）",
@@ -27,28 +27,37 @@
         "services": {
           "relay_engine.py": "核心接力逻辑（构建上下文、调用 AI、流式输出）",
           "ai_client.py": "OpenAI 兼容 API 调用（流式 + 同步）",
-          "worldbook_matcher.py": "世界书关键词匹配"
+          "worldbook_matcher.py": "世界书关键词匹配",
+          "content_blobs.py": "角色卡/世界书明文内容 hash、canonical JSON、content_blobs 去重引用维护",
+          "account_recovery.py": "账户恢复事务：设置新密码、替换加密 blob、清理旧密钥数据并撤销 refresh token/其他认证器",
+          "auth_sessions.py": "统一 access/refresh 会话签发、refresh token 持久化、用户级/family 级撤销与轮换/复用标记",
+          "providers_config.py": "默认 AI 提供商配置的共享懒加载缓存（按 providers_config 路径失效）",
+          "frontend_deployer.py": "前端部署跨进程锁、启动崩溃恢复、归档校验、原子目录切换、状态与 rollback"
         }
       },
       "config": {
         "providers.json": "默认 AI 提供商配置"
       },
-      "tests": "pytest 测试",
+      "tests": "pytest 测试（含 tools/dev.py 参数、端口与单侧启动回归）",
       "requirements.txt": "Python 依赖"
     },
     "frontend": {
       "src": {
         "views": "页面组件（14 个 .vue）",
-        "components": "通用组件（AppLayout, ChatBubble, ProviderDetail 等）",
+        "components": "通用组件（AppLayout、ChatBubble、ProviderDetail、AdminElevationDialog 等；管理员页面共用异因子提权流程）",
         "stores": "Pinia（auth.ts, crypto.ts）",
         "composables": "组合式函数（useApi, useTheme, useSidebar, useResponsive）",
-        "utils": "工具（auth.ts, webauthn.ts）",
+        "utils": "工具（auth.ts, webauthn.ts, sse.ts；SSE 分块/CRLF/多 data 行解析）",
         "router/index.ts": "Vue Router",
         "main.ts": "入口",
         "App.vue": "根组件（安全上下文检查）",
         "style.css": "全局样式 + CSS 变量主题"
       },
+      "e2e": "Playwright 公开与已登录路由、真实 Web Crypto 会话、房间创建、加密消息、SSE 接力终止语义、管理员守卫和移动端溢出测试",
+      "e2e-integration": "Playwright 真实 FastAPI/SQLite 工作流：首次设置、登录、角色/房间/消息创建、密文落库与重新登录解密",
       "package.json": "Node 依赖与脚本",
+      "playwright.config.ts": "独立 4173 Vite 测试服务与 Chromium 配置",
+      "playwright.integration.config.ts": "独立 4190 Vite + 4191 FastAPI 集成测试服务配置",
       "vite.config.ts": "Vite 构建配置",
       "index.html": "HTML 入口"
     },
@@ -61,12 +70,14 @@
       "superpowers": "设计文档和实施计划"
     },
     "tools": {
-      "frontend_deploy.py": "前端热更新部署脚本（Python）",
-      "ssh_debug.py": "SSH 密钥调试工具（Python）",
-      "deploy-frontend": "前端热部署 CLI（Node.js/TypeScript，零依赖）"
+      "dev.py": "FastAPI/Vite 联合或单侧开发入口，含严格端口预检、代理目标与退出诊断",
+      "e2e_backend.py": "真实浏览器集成测试后端启动器，仅允许重置 frontend/.e2e-data 下的 SQLite 文件并注入非生产测试配置",
+      "container_smoke.py": "隔离 Docker 生产镜像烟雾测试：named volume 热部署、无重启生效、rollback 与启动崩溃恢复",
+      "deploy-frontend": "前端热部署 CLI（Node.js/TypeScript，支持只读 doctor、部署繁忙自动重试、配置文件、ustar、SHA-256 release_id、公开验证、自动回滚与 token-file）"
     },
-    "docker-compose.yml": "Docker Compose 编排（含 frontend-dist volume 挂载）",
-    "Dockerfile": "多阶段构建（前端 build → 后端 + 静态文件）",
+    "deploy-frontend.config.example.json": "生产前端热部署本地配置模板；实际 deploy-frontend.config.json 被 gitignore，且解析器拒绝 token/口令字段",
+    "docker-compose.yml": "Docker Compose 编排（127.0.0.1:8000、非 root 用户、app-data 与 frontend-data 父目录 named volume）",
+    "Dockerfile": "多阶段构建（前端 build → 后端 + 静态文件，UID/GID 10001 非 root 运行）",
     "build.sh": "一键构建脚本",
     ".env": "SECRET_KEY + ADMIN_MASTER_KEY"
   }

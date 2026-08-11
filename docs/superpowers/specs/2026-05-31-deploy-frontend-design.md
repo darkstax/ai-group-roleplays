@@ -1,7 +1,9 @@
 # 设计文档：Windows 独立前端一键部署 CLI
 
 日期：2026-05-31
-状态：设计待审
+状态：已实施并于 2026-07-14 更新接口契约
+
+> 当前 CLI 默认使用独立的 `/api/admin/frontend` 部署 API，支持 `rollback`，不再要求生产环境开启 debug API。CLI 与服务端使用相同的 SHA-256 `release_id` 验证本地、解包和活动文件树；`full --verify` 带缓存规避和有界重试，失败时默认自动回滚并验证上一版。2026-07-16 起支持自动发现项目根目录 `deploy-frontend.config.json`、显式 `--config` 和 `DEPLOY_FRONTEND_CONFIG`，配置文件严格拒绝 JWT/口令字段，命令行可覆盖配置；同时提供只读 `doctor` 命令，在上传前聚合检查本地构建、凭据、部署 API 与公开 URL。服务端部署目录已迁入同一父卷，并加入跨进程锁与启动崩溃恢复；CLI 会按 Retry-After 自动重试短暂的部署锁冲突。以下内容保留为原始设计记录；当前命令以 `README.md` 和 `docs/dev-commands.json` 为准。
 
 ---
 

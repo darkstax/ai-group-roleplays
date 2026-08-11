@@ -1,7 +1,9 @@
 # 设计文档：手机端 UI + 热更新 + 供应商窗口优化
 
 日期：2026-05-30
-状态：设计已批准
+状态：历史设计；热部署部分已于 2026-07-14 被独立部署 API 取代
+
+> 当前实现使用 `/api/admin/frontend`，由 `ENABLE_FRONTEND_DEPLOY_API` 独立控制，并支持校验后切换和回滚。生产环境不应为前端部署开启 `/api/debug`。以 `docs/notes/build-deploy.json` 和 `docs/api-routes.json` 为准。
 
 ---
 

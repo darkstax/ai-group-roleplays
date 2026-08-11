@@ -6,20 +6,22 @@
       "file": "routers/setup.py",
       "endpoints": [
         { "method": "GET", "path": "/status", "desc": "检查管理员是否已创建" },
-        { "method": "POST", "path": "/init", "desc": "首次创建管理员（需一次性 setup token）" }
+        { "method": "POST", "path": "/init", "desc": "首次创建管理员（需一次性 setup token），并签发已跟踪的 access/refresh 会话" }
       ]
     },
     {
       "prefix": "/api/auth",
       "file": "routers/auth.py",
       "endpoints": [
-        { "method": "POST", "path": "/register", "desc": "邀请码注册" },
-        { "method": "POST", "path": "/login", "desc": "密码登录" },
-        { "method": "POST", "path": "/login/totp", "desc": "TOTP 登录" },
+        { "method": "POST", "path": "/register", "desc": "邀请码注册，并签发已跟踪的 password access/refresh 会话" },
+        { "method": "POST", "path": "/login", "desc": "密码登录，并签发已跟踪的 password access/refresh 会话" },
+        { "method": "POST", "path": "/login/totp", "desc": "TOTP-only 单因素登录，并签发已跟踪的 totp access/refresh 会话" },
+        { "method": "POST", "path": "/refresh", "desc": "刷新 access token，并轮换 refresh token" },
+        { "method": "POST", "path": "/logout", "desc": "撤销当前 refresh token family" },
         { "method": "POST", "path": "/totp/setup", "desc": "验证并启用 TOTP" },
         { "method": "GET", "path": "/totp/uri", "desc": "生成 TOTP secret + URI" },
         { "method": "POST", "path": "/admin/upgrade", "desc": "管理员二次认证升级" },
-        { "method": "POST", "path": "/recovery", "desc": "自助恢复密钥重置" }
+        { "method": "POST", "path": "/recovery", "desc": "用恢复密钥设置新密码，并清除旧密钥数据、刷新会话与其他登录认证器" }
       ]
     },
     {
@@ -29,7 +31,7 @@
         { "method": "POST", "path": "/passkey/register/options", "desc": "生成 WebAuthn 注册选项" },
         { "method": "POST", "path": "/passkey/register/verify", "desc": "验证注册响应，存储 credential" },
         { "method": "POST", "path": "/passkey/login/options", "desc": "生成认证选项（含 usernameless）" },
-        { "method": "POST", "path": "/passkey/login/verify", "desc": "验证认证响应 → JWT" },
+        { "method": "POST", "path": "/passkey/login/verify", "desc": "验证认证响应，持久化 sign_count，并签发已跟踪的 passkey access/refresh 会话" },
         { "method": "POST", "path": "/passkey-only/enable", "desc": "启用 passkey-only 登录" },
         { "method": "POST", "path": "/passkey-only/disable", "desc": "禁用 passkey-only 登录" }
       ]
@@ -52,7 +54,7 @@
         { "method": "GET", "path": "/me", "desc": "用户信息" },
         { "method": "GET", "path": "/me/blob", "desc": "获取加密 blob" },
         { "method": "PUT", "path": "/me/blob", "desc": "更新加密 blob" },
-        { "method": "POST", "path": "/me/change-password", "desc": "修改密码" }
+        { "method": "POST", "path": "/me/change-password", "desc": "修改密码并轮换当前会话、立即撤销其他 access/refresh 会话" }
       ]
     },
     {
@@ -65,7 +67,8 @@
         { "method": "PUT", "path": "/{id}", "desc": "更新房间" },
         { "method": "DELETE", "path": "/{id}", "desc": "删除房间（级联删消息）" },
         { "method": "GET", "path": "/{id}/messages", "desc": "房间消息列表" },
-        { "method": "POST", "path": "/{id}/messages", "desc": "创建消息（密文）" }
+        { "method": "POST", "path": "/{id}/messages", "desc": "创建消息（密文）" },
+        { "method": "PUT", "path": "/{id}/messages/{msg_id}", "desc": "更新所属房间内的消息密文" }
       ]
     },
     {
@@ -81,30 +84,30 @@
       "file": "routers/providers.py",
       "endpoints": [
         { "method": "GET", "path": "/", "desc": "列出提供商（含缓存模型）" },
-        { "method": "POST", "path": "/models", "desc": "从 API 获取模型列表并缓存" }
+        { "method": "POST", "path": "/models", "desc": "登录后从 API 获取模型列表并缓存，含 SSRF 防护" }
       ]
     },
     {
       "prefix": "/api/characters",
       "file": "routers/characters.py",
       "endpoints": [
-        { "method": "GET", "path": "/", "desc": "角色卡列表（不含 card_text）" },
-        { "method": "POST", "path": "/", "desc": "创建角色" },
-        { "method": "GET", "path": "/{id}", "desc": "获取角色（含 card_text）" },
-        { "method": "PUT", "path": "/{id}", "desc": "更新角色" },
-        { "method": "DELETE", "path": "/{id}", "desc": "删除角色" }
+        { "method": "GET", "path": "/", "desc": "角色卡列表（不含 card_text，含 allow_relay）" },
+        { "method": "POST", "path": "/", "desc": "创建角色；card_text 写入明文 content_blobs 去重池" },
+        { "method": "GET", "path": "/{id}", "desc": "获取角色（含从 content_blobs 读取的 card_text）" },
+        { "method": "PUT", "path": "/{id}", "desc": "更新角色元数据或内容；内容变更会更新 blob 引用" },
+        { "method": "DELETE", "path": "/{id}", "desc": "删除角色并降低 blob ref_count" }
       ]
     },
     {
       "prefix": "/api/worldbooks",
       "file": "routers/worldbooks.py",
       "endpoints": [
-        { "method": "GET", "path": "/", "desc": "世界书列表" },
-        { "method": "POST", "path": "/", "desc": "创建世界书" },
-        { "method": "GET", "path": "/{id}", "desc": "获取世界书（含 entries）" },
-        { "method": "PUT", "path": "/{id}", "desc": "更新世界书" },
-        { "method": "DELETE", "path": "/{id}", "desc": "删除世界书" },
-        { "method": "POST", "path": "/import", "desc": "导入 Quill 格式世界书" }
+        { "method": "GET", "path": "/", "desc": "世界书列表（含 allow_relay）" },
+        { "method": "POST", "path": "/", "desc": "创建世界书；entries 写入明文 content_blobs 去重池" },
+        { "method": "GET", "path": "/{id}", "desc": "获取世界书（含从 content_blobs 读取的 entries）" },
+        { "method": "PUT", "path": "/{id}", "desc": "更新世界书元数据或 entries；内容变更会更新 blob 引用" },
+        { "method": "DELETE", "path": "/{id}", "desc": "删除世界书并降低 blob ref_count" },
+        { "method": "POST", "path": "/import", "desc": "导入 Quill 格式世界书并写入明文去重池" }
       ]
     },
     {
@@ -116,13 +119,25 @@
         { "method": "GET", "path": "/invites", "desc": "邀请码列表" },
         { "method": "GET", "path": "/users", "desc": "用户列表" },
         { "method": "POST", "path": "/users/{id}/recovery-key", "desc": "生成恢复密钥" },
-        { "method": "POST", "path": "/users/{id}/reset-with-recovery", "desc": "恢复密钥重置密码" }
+        { "method": "POST", "path": "/users/{id}/reset-with-recovery", "desc": "恢复密钥设置新密码，并清除旧密钥数据、刷新会话与其他登录认证器" }
+      ]
+    },
+    {
+      "prefix": "/api/admin/frontend",
+      "file": "routers/frontend_deploy.py",
+      "auth": "require_admin_elevated",
+      "enabled": "默认不注册；ENABLE_FRONTEND_DEPLOY_API=true 时独立启用，生产可显式开启",
+      "endpoints": [
+        { "method": "GET", "path": "/status", "desc": "在跨进程部署锁下查询活动前端文件、SHA-256 release_id 与回滚可用性" },
+        { "method": "PUT", "path": "/upload", "desc": "在跨进程部署锁下校验部署包并事务式替换前端，返回 release_id 并保留上一版本" },
+        { "method": "POST", "path": "/rollback", "desc": "在跨进程部署锁下交换活动版本与上一版本，并返回恢复版本 release_id；锁冲突统一返回 409 + Retry-After" }
       ]
     },
     {
       "prefix": "/api/debug",
       "file": "routers/debug.py",
       "auth": "require_admin_elevated",
+      "enabled": "默认不注册；仅 ENABLE_DEBUG_API=true 且非生产环境可用",
       "endpoints": [
         { "method": "GET", "path": "/data/characters", "desc": "所有角色明文" },
         { "method": "GET", "path": "/data/worldbooks", "desc": "所有世界书明文" },

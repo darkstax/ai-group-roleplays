@@ -1,22 +1,205 @@
 {
   "section": "测试",
-  "source": "CLAUDE.md → 开发注意事项 → 测试",
+  "source": "backend/tests 当前覆盖",
   "framework": "pytest + pytest-asyncio",
+  "status": {
+    "lastVerified": "2026-07-16",
+    "command": "uv run --with-requirements backend/requirements.txt python -m pytest -q backend/tests",
+    "result": "103 passed",
+    "warning": null
+  },
+  "frontendE2E": {
+    "framework": "Playwright Test + Chromium",
+    "lastVerified": "2026-07-16",
+    "command": "cd frontend && npm run test:e2e",
+    "result": "18 passed",
+    "covers": [
+      "登录/注册/首次设置公开路由无运行时错误",
+      "错误登录保留输入并显示后端 detail",
+      "注册只发送一次请求，失败后保留表单",
+      "注册成功后保存服务端签发的 refresh token，支持后续静默轮换",
+      "注册和首次设置在派生密钥前拒绝 8 位以下或 128 位以上密码",
+      "账户恢复明确展示数据清除/保留边界，并在派生密钥前拒绝 8 位以下或 128 位以上的新密码",
+      "FastAPI 422 detail 数组转换为可读错误消息",
+      "首次设置失败不刷新表单",
+      "390x844 登录页无横向溢出",
+      "真实 Web Crypto 加密夹具覆盖 8 个普通用户路由和 2 个管理员路由",
+      "已登录 API 请求携带 Bearer token，密钥不完整会清理会话",
+      "密码登录的管理员未配置 TOTP/Passkey 时不展示必然失败的提权选项，并引导到个人设置",
+      "390x844 下全部核心已登录路由无横向溢出",
+      "SSE 解析器覆盖 CRLF、Unicode 跨分块、多 data 行和 EOF 尾事件",
+      "创建房间只提交一次，默认房间配置以 AES-GCM 密文发送",
+      "接力错误只持久化已 turn_done 的完整角色回复，丢弃失败角色部分输出"
+    ]
+  },
+  "frontendIntegrationE2E": {
+    "framework": "Playwright Test + Chromium + FastAPI + isolated SQLite",
+    "lastVerified": "2026-07-16",
+    "command": "cd frontend && npm run test:e2e:integration",
+    "result": "1 passed",
+    "isolation": "tools/e2e_backend.py 只允许数据库位于 frontend/.e2e-data，启动前只删除目标 SQLite 及其 -wal/-shm 文件",
+    "covers": [
+      "使用固定测试 token 完成首次管理员设置，立即保存可轮换 refresh token，并确认 setup token 不能复用",
+      "清空浏览器存储后通过密码登录并保存 refresh token",
+      "通过真实 UI/API/SQLite 创建角色、房间和消息",
+      "角色卡明文库边界与 allow_relay=0 保持正确",
+      "房间配置和消息在原始 API/数据库视图中不包含明文",
+      "刷新及重新登录后可恢复密钥并解密持久化消息",
+      "通过账户页面启用真实 TOTP，并使用与密码登录不同的因素完成管理员提权",
+      "管理员生成一次性恢复密钥后，自助恢复会撤销旧 access/refresh token 和旧密码，且密钥不能复用",
+      "恢复后新密码可解锁标准空加密 blob，房间/消息已删除，角色卡明文素材保留，TOTP/Passkey 状态清除"
+    ]
+  },
+  "deployCli": {
+    "framework": "Vitest + 本地 Node HTTP server",
+    "lastVerified": "2026-07-16",
+    "result": "83 passed",
+    "covers": [
+      "full --skip-build 使用 token-file 完成 tar.gz 上传、状态查询和回滚",
+      "Bearer token 不进入日志，multipart Content-Length 与请求体一致",
+      "每次上传使用随机 boundary，归档内容保持 index.html 和 assets",
+      "ustar prefix 保留超过 100 字节的嵌套路径，无法安全表示时明确失败",
+      "公开验证使用随机缓存规避 URL 和有界重试",
+      "新版本验证失败后自动回滚并验证上一版",
+      "回滚本身失败时保留验证失败与回滚失败的完整诊断，不误报成功",
+      "Python 服务端与 TypeScript CLI 使用相同的确定性 SHA-256 release_id 测试向量",
+      "本地、upload 响应和活动 status 指纹不一致时在公开验证前自动回滚",
+      "部署配置文件支持相对路径、环境变量和命令行覆盖，拒绝秘密字段、未知键、错误类型及缺失文件",
+      "doctor 成功路径只执行部署状态与公开 URL GET；失败路径聚合本地 dist、部署 API 和公开验证错误且不执行远端变更",
+      "upload/status/rollback 遇到 deployment busy 409 时按 Retry-After 自动重试并成功完成",
+      "部署繁忙达到 --busy-attempts 上限后停止请求并保留原始服务端错误",
+      "配置文件和命令行校验 busyAttempts/busyIntervalMs 的类型与安全范围"
+    ]
+  },
   "testFiles": {
     "conftest": {
       "file": "backend/tests/conftest.py",
       "purpose": "创建临时 SQLite 数据库，通过 FastAPI dependency override 注入",
-      "cleanup": "测试后自动清理临时 DB"
+      "note": "async fixture 使用 pytest_asyncio.fixture"
+    },
+    "test_e2e_backend_tool": {
+      "file": "backend/tests/test_e2e_backend_tool.py",
+      "covers": [
+        "固定测试凭据的启动器只能绑定 loopback 地址",
+        "集成测试数据库不能逃逸 frontend/.e2e-data",
+        "重置只删除目标 SQLite、-wal 和 -shm",
+        "测试环境覆盖表为纯函数，不污染 pytest 进程"
+      ]
+    },
+    "test_container_smoke_tool": {
+      "file": "backend/tests/test_container_smoke_tool.py",
+      "covers": [
+        "容器烟雾测试默认使用隔离镜像/资源并默认清理",
+        "随机容器与数据/前端卷名称不会碰撞现有 Compose 资源",
+        "生成的最小热部署归档只包含根 index.html 和 hashed-asset 测试文件"
+      ]
     },
     "test_crypto": {
       "file": "backend/tests/test_crypto.py",
       "covers": [
         "bcrypt: hash_password / verify_password",
         "JWT: create_jwt / decode_jwt / 过期处理 / 错误 token",
+        "refresh token: jti/family/version claims",
         "AES-GCM: encrypt_admin_master / decrypt_admin_master 往返",
         "TOTP: generate / verify / URI 生成",
         "recovery_key: generate",
         "passkey blob key: encrypt/decrypt 往返"
+      ]
+    },
+    "test_auth_refresh": {
+      "file": "backend/tests/test_auth_refresh.py",
+      "covers": [
+        "refresh token 成功刷新后返回新 refresh token",
+        "刷新前后保留原始 auth_method，密码登录不会在静默刷新后绕过异因子提权规则",
+        "旧 refresh token 复用被拒绝并撤销 family",
+        "logout 撤销 refresh token family"
+      ]
+    },
+    "test_auth_entry_sessions": {
+      "file": "backend/tests/test_auth_entry_sessions.py",
+      "covers": [
+        "邀请码注册签发并持久化 password refresh session，且可实际轮换",
+        "TOTP-only 登录签发并持久化 totp refresh session，轮换后保留 auth_method",
+        "Passkey 登录签发并持久化 passkey refresh session，同时持久化 WebAuthn sign_count"
+      ]
+    },
+    "test_auth_recovery": {
+      "file": "backend/tests/test_auth_recovery.py",
+      "covers": [
+        "恢复后新密码可登录且旧密码失效",
+        "替换加密 blob，删除旧房间/消息并撤销 refresh token",
+        "清理 recovery key、TOTP、Passkey、passkey-only blob key 与 SSH 公钥",
+        "恢复递增 auth_version 并立即撤销旧 access token",
+        "过短新密码不会改变账户"
+      ]
+    },
+    "test_auth_sessions": {
+      "file": "backend/tests/test_auth_sessions.py",
+      "covers": [
+        "refresh token 不能作为 API bearer",
+        "auth_version 立即撤销旧 access token，并兼容版本 1 的旧 access token",
+        "修改密码撤销旧会话、返回当前浏览器的新会话并关闭旧 passkey-only key",
+        "debug WebSocket 以数据库角色和 auth_version 为准"
+      ]
+    },
+    "test_database_migrations": {
+      "file": "backend/tests/test_database_migrations.py",
+      "covers": [
+        "旧 users 表增量迁移 auth_version NOT NULL DEFAULT 1"
+      ]
+    },
+    "test_security_hardening": {
+      "file": "backend/tests/test_security_hardening.py",
+      "covers": [
+        "debug API 默认关闭",
+        "生产环境拒绝默认 SECRET_KEY / 空 ADMIN_MASTER_KEY / ENABLE_DEBUG_API",
+        "生产环境要求 PUBLIC_ORIGIN / WEBAUTHN_RP_ID",
+        "tar 安全解包拒绝 symlink"
+      ]
+    },
+    "test_library_dedup": {
+      "file": "backend/tests/test_library_dedup.py",
+      "covers": [
+        "跨用户相同角色卡共用一个 content_blobs 记录",
+        "跨用户相同世界书 entries 共用一个 content_blobs 记录",
+        "用户元数据和 allow_relay 保持独立"
+      ]
+    },
+    "test_library_relay_permission": {
+      "file": "backend/tests/test_library_relay_permission.py",
+      "covers": [
+        "allow_relay=0 的角色卡/世界书不会注入 relay",
+        "allow_relay=1 的角色卡/世界书可注入 relay"
+      ]
+    },
+    "test_providers": {
+      "file": "backend/tests/test_providers.py",
+      "covers": [
+        "/api/providers/models 需要认证",
+        "拒绝 localhost/private/link-local 等 SSRF 目标",
+        "合法公网 providers /models 可 mock 获取并过滤模型"
+      ]
+    },
+    "test_rate_limiter": {
+      "file": "backend/tests/test_rate_limiter.py",
+      "covers": [
+        "默认不信任伪造 X-Forwarded-For",
+        "可信代理命中 TRUSTED_PROXY_IPS 时才使用 XFF",
+        "TRUSTED_PROXY_IPS 配置解析和校验"
+      ]
+    },
+    "test_admin_router": {
+      "file": "backend/tests/test_admin_router.py",
+      "covers": [
+        "reset-with-recovery 需要 elevated admin",
+        "未登录和普通 admin 被拒绝"
+      ]
+    },
+    "test_setup": {
+      "file": "backend/tests/test_setup.py",
+      "covers": [
+        "setup token 初始化管理员后立即失效，并返回可轮换的已跟踪 refresh session",
+        "过短管理员密码返回 422 且不消耗 setup token"
       ]
     },
     "test_relay_engine": {
@@ -27,11 +210,25 @@
         "@mention 覆盖 relay_order"
       ]
     },
+    "test_relay_router": {
+      "file": "backend/tests/test_relay_router.py",
+      "covers": [
+        "接力任务出现未预期异常时发出终止 error SSE",
+        "错误轮次不再发出 round_done"
+      ]
+    },
+    "test_rooms_router": {
+      "file": "backend/tests/test_rooms_router.py",
+      "covers": [
+        "更新消息密文持久化",
+        "不能更新其他用户房间内的消息"
+      ]
+    },
     "test_ai_client": {
       "file": "backend/tests/test_ai_client.py",
       "covers": [
         "build_request_body 结构验证",
-        "thinking 模式 body 格式（Thinking字段 + temperature移除）"
+        "thinking 模式 body 格式（Thinking 字段 + temperature 移除）"
       ]
     },
     "test_ssh_auth": {
@@ -39,18 +236,41 @@
       "covers": [
         "parse_ssh_public_key: Ed25519 / RSA-2048 / 无效输入",
         "compute_fingerprint: SHA256 格式",
-        "verify_ssh_signature: Ed25519 有效/无效签名、RSA 签名"
+        "verify_ssh_signature: Ed25519 有效/无效签名、RSA 签名",
+        "标准 SSHSIG 包装解析、namespace 校验和真实 ssh-keygen 互操作"
+      ]
+    },
+    "test_frontend_deployer": {
+      "file": "backend/tests/test_frontend_deployer.py",
+      "covers": [
+        "独立部署 API 与 debug API 开关隔离",
+        "部署包完整校验后切换，失败不覆盖活动版本",
+        "上一版本回滚交换",
+        "拒绝 symlink 等特殊归档成员",
+        "确定性 release_id 与 TypeScript CLI 的固定测试向量一致",
+        "跨进程文件锁同时保护 status/upload/rollback，锁释放后部署可正常继续",
+        "三类部署 API 在锁冲突时统一返回 409、Retry-After: 1 和可读 detail",
+        "后端在启动时没有 dist 的情况下先返回 503，首次部署后无需重启即可提供首页与 assets",
+        "Compose 将 frontend-data 挂载到 /app/frontend 父目录，避免原子切换时重命名挂载点",
+        "中断上传恢复最后完整 backup 并清除未提交 staging",
+        "中断 rollback 同时恢复 active 与反向 backup，之后仍可再次交换",
+        "有效 active 下清理无效 backup 和孤儿 staging/rollback，状态不会误报可回滚",
+        "FastAPI lifespan 在数据库初始化和开始服务前执行前端部署状态恢复",
+        "index.html、直接入口和 SPA fallback 均禁止缓存，assets 的 200/304 均使用一年 immutable",
+        "生产响应包含 CSP/HSTS/frame/nosniff 等安全头，API 404 也保持 Cache-Control: no-store"
       ]
     }
   },
   "commands": {
-    "all": "cd backend && python -m pytest tests/ -v",
-    "single": "cd backend && python -m pytest tests/test_crypto.py -v",
-    "filter": "cd backend && python -m pytest tests/ -v -k 'passkey'"
-  },
-  "knownIssue": {
-    "problem": "FastAPI 版本兼容性问题导致 conftest 导入失败（Router.__init__() got unexpected keyword argument 'on_startup'）",
-    "workaround": "代码修改后通过前端构建 + Docker 部署验证，不能依赖本地 pytest",
-    "status": "待修复 — 升级 FastAPI 或降级依赖"
+    "backendAll": "uv run --with-requirements backend/requirements.txt python -m pytest -q backend/tests",
+    "backendSingle": "uv run --with-requirements backend/requirements.txt python -m pytest -q backend/tests/test_crypto.py",
+    "frontendBuild": "cd frontend && npm ci && npm run build",
+    "frontendE2EInstall": "cd frontend && npx playwright install chromium",
+    "frontendE2E": "cd frontend && npm run test:e2e",
+    "frontendE2EIntegration": "cd frontend && npm run test:e2e:integration",
+    "frontendE2EAll": "cd frontend && npm run test:e2e:all",
+    "frontendAudit": "cd frontend && npm audit --audit-level=high",
+    "deployCli": "cd tools/deploy-frontend && npm test && npm run typecheck && npm audit --audit-level=high",
+    "dockerCheck": "docker build --check -f Dockerfile . && docker build --check -f backend/Dockerfile backend && docker compose config"
   }
 }

@@ -1,0 +1,79 @@
+{
+  "section": "构建部署",
+  "source": "当前 Dockerfile / docker-compose.yml / frontend package-lock",
+  "frontend": {
+    "install": "cd frontend && npm ci",
+    "build": "cd frontend && npm run build",
+    "audit": "cd frontend && npm audit --audit-level=high",
+    "lastVerified": {
+      "date": "2026-07-16",
+      "build": "passed",
+      "audit": "0 vulnerabilities",
+      "vite": "8.1.4",
+      "warning": null,
+      "bundle": "Element Plus 按需自动导入；最大 JS 86.00 kB（此前 766.72 kB），入口 CSS 48.76 kB（此前 383.37 kB）",
+      "e2e": "18 mock passed + 1 real backend integration passed"
+    }
+  },
+  "backend": {
+    "test": "uv run --with-requirements backend/requirements.txt python -m pytest -q backend/tests",
+    "lastVerified": {
+      "date": "2026-07-16",
+      "result": "103 passed"
+    }
+  },
+  "docker": {
+    "rootDockerfile": "多阶段构建：node:20-slim 构建 frontend/dist，python:3.12-slim 运行 FastAPI",
+    "backendDockerfile": "仅后端镜像",
+    "runtimeUser": "UID/GID 10001 非 root 用户 app",
+    "data": "/app/data 使用 app-data named volume；/app/frontend 使用 frontend-data named volume，活动目录为 /app/frontend/dist，backup 与锁文件保持在同一卷",
+    "check": [
+      "docker build --check -f Dockerfile .",
+      "docker build --check -f backend/Dockerfile backend",
+      "docker compose config",
+      "python3 tools/container_smoke.py"
+    ],
+    "lastVerified": {
+      "date": "2026-07-16",
+      "dockerVersion": "29.6.1",
+      "dockerfileChecks": "root and backend passed with no warnings",
+      "compose": "passed; frontend-data targets /app/frontend and FRONTEND_DIST targets /app/frontend/dist",
+      "productionImage": "ai-group-roleplays:container-smoke built successfully",
+      "containerSmoke": "passed: engine, image, production startup, no-restart hot deploy, rollback, startup recovery"
+    }
+  },
+  "requiredProductionEnv": [
+    "ENVIRONMENT=production 或 APP_ENV=production",
+    "SECRET_KEY",
+    "ADMIN_MASTER_KEY",
+    "FIRST_ADMIN_TOKEN",
+    "PUBLIC_ORIGIN",
+    "WEBAUTHN_RP_ID"
+  ],
+  "optionalEnv": {
+    "ENABLE_DEBUG_API": "默认 false，生产环境禁止 true",
+    "ENABLE_FRONTEND_DEPLOY_API": "默认 false；显式开启独立的 elevated admin 前端部署 API，不会开启 debug API",
+    "TRUSTED_PROXY_IPS": "逗号分隔 IP/CIDR；只有可信代理请求才读取 X-Forwarded-For",
+    "FRONTEND_DIST": "覆盖 SPA 静态文件目录"
+  },
+  "hotReload": {
+    "development": "python3 tools/dev.py --install 同时运行 FastAPI --reload 与 Vite HMR；也支持 --backend-only、--frontend-only 和 --api-target",
+    "reconnectRecovery": "开发客户端监听 Vite WebSocket 断线/重连；配置变更导致服务器重启时自动刷新一次，普通组件 HMR 不刷新页面",
+    "portSafety": "启动前检查选定端口，Vite 使用 --strictPort；占用时给出 --backend-port/--frontend-port 提示，不会静默换端口",
+    "production": "tools/deploy-frontend 使用 /api/admin/frontend 上传、状态和回滚接口",
+    "persistence": "docker-compose 的 frontend-data named volume 挂载到 /app/frontend；镜像内 dist 会在新卷首次创建时初始化，服务端可原子切换 dist/dist.bak。旧 frontend-dist 卷升级后不再挂载",
+    "safety": "客户端使用 ustar 保留长资源路径并拒绝不可表示路径，每次上传生成随机 multipart boundary；服务端在临时目录完成路径、类型、文件数、解包大小和 index.html 校验后才切换，保留上一版本用于 rollback。状态/上传/回滚共用前端目录同级的操作系统文件锁，覆盖多 worker/多进程共享本地卷；冲突返回 409 与 Retry-After: 1",
+    "startupRecovery": "应用启动时在阻塞式跨进程锁内检查 dist/dist.bak/.dist.staging-*/.dist.rollback-*：优先恢复最后完整 backup，补全中断 rollback 的反向版本，删除未提交 staging、无效 backup 和孤儿目录；半成品 staging 不会自动上线",
+    "busyRetry": "CLI 的 upload/status/rollback/doctor 状态请求只对明确的 deployment busy 409 自动重试，优先使用 Retry-After，默认 5 次；--busy-attempts 与 --busy-interval-ms 可配置，普通业务 409 立即返回",
+    "cachePolicy": "index.html、直接入口和 SPA fallback 使用 no-cache/no-store/must-revalidate；Vite /assets 的 200/304 使用 public max-age=31536000 immutable；/api 与 /api/* 响应统一 no-store，避免热部署后旧入口或敏感 API 数据被缓存",
+    "verificationRecovery": "full --verify 默认最多尝试 5 次，每次使用随机缓存规避参数；新版本仍不可用时自动回滚并验证上一版本。回滚失败或恢复后仍不健康都会返回失败，不输出 frontend deployed；--no-rollback-on-verify-failure 可显式保留失败版本",
+    "releaseIntegrity": "CLI 与服务端按 UTF-8 路径字节顺序，对路径长度、路径、文件长度和内容计算确定性 SHA-256 release_id。deploy/full 强制比较本地产物、upload 解包结果和活动 status 三者；不一致时在公开验证前自动回滚",
+    "credentials": "优先使用 DEPLOY_FRONTEND_TOKEN、--token-file 或 SSH challenge-response；--token 保留兼容但会暴露在进程参数中",
+    "configuration": "项目根目录 deploy-frontend.config.json、--config 或 DEPLOY_FRONTEND_CONFIG 可保存 server/apiPrefix/dist/key 与公开验证策略；相对路径按配置文件目录解析，环境变量和命令行可覆盖。配置解析严格拒绝 token/keyPassphrase 等秘密字段和未知键，--no-config 可临时绕过",
+    "doctor": "只读 doctor 命令聚合检查 npm/build script、dist/index.html、token/SSH key、elevated 认证、部署 API status 和公开 URL；远端只执行认证与 GET，不上传、回滚或重启，支持 --json"
+  },
+  "network": {
+    "composePort": "127.0.0.1:8000:8000",
+    "note": "公网暴露应由 Nginx/CDN 反代处理"
+  }
+}

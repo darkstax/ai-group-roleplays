@@ -1,30 +1,43 @@
 {
-  "source": "CLAUDE.md → 数据库表",
-  "migration": "database.py _migrate_columns() 用 ALTER TABLE ADD COLUMN 做增量迁移，新列带默认值",
+  "source": "backend/app/schema.sql + backend/app/database.py",
+  "migration": "database.py _migrate_columns() 用 ALTER TABLE ADD COLUMN 和 CREATE TABLE IF NOT EXISTS 做增量迁移；旧用户会补 auth_version=1，旧角色卡/世界书会迁移到 content_blobs 并补 blob_id",
+  "privacyModel": {
+    "encrypted": "聊天消息、房间配置、用户 encrypted_blob 继续按用户密钥加密",
+    "plaintextLibrary": "角色卡和世界书是全站明文去重素材库，按 kind + content_hash 复用 content_blobs",
+    "relayControl": "allow_relay 只控制是否允许接力读取素材并发送给模型供应商"
+  },
   "tables": {
     "users": {
-      "keyFields": "encrypted_blob, salt, iv, totp_secret, totp_enabled, passkey_credentials, passkey_enabled, passkey_only_enabled, passkey_encrypted_blob_key, ssh_public_keys, encrypted_recovery_key",
-      "note": "用户数据全加密，认证多要素。password_hash 可选（passkey-only 用户无密码）"
+      "keyFields": "encrypted_blob, salt, iv, auth_version, totp_secret, totp_enabled, passkey_credentials, passkey_enabled, passkey_only_enabled, passkey_encrypted_blob_key, ssh_public_keys, encrypted_recovery_key",
+      "note": "用户认证和加密 blob。auth_version 变化会立即拒绝旧 access/refresh token；password_hash 可选（passkey-only 用户无密码）；账户恢复会设置新密码、替换 blob，并撤销旧 TOTP、Passkey、passkey-only blob key 和 SSH 公钥"
     },
     "invite_codes": {
       "keyFields": "code, is_used, used_by, expires_at",
       "note": "一次性邀请码，used_by 关联 users.id"
     },
+    "refresh_tokens": {
+      "keyFields": "jti, user_id, family_id, token_version, status, expires_at, rotated_at, revoked_at, replaced_by_jti, revocation_reason",
+      "note": "服务端 refresh token 状态表。首次设置、注册、密码/TOTP/Passkey 登录和修改密码都会签发已跟踪会话；刷新时旧 token 变 rotated，新 token 同 family version+1；复用旧 token 会撤销 family；账户恢复会撤销该用户全部有效 refresh token"
+    },
     "rooms": {
       "keyFields": "user_id, name, encrypted_config, config_iv",
-      "note": "房间名明文（列表展示用），配置密文存储"
+      "note": "房间名明文（列表展示用），配置密文存储；配置里引用 character_ids/world_book_ids，不复制素材内容；账户恢复会删除无法由新密钥解密的旧房间及其消息"
     },
     "messages": {
       "keyFields": "room_id, role, speaker, content, iv",
-      "note": "内容密文，speaker 明文（角色名），有 idx_messages_room_id 索引"
+      "note": "聊天内容密文，speaker 明文（角色名），有 idx_messages_room_id 索引"
+    },
+    "content_blobs": {
+      "keyFields": "kind, content_hash, content_text, size_bytes, ref_count",
+      "note": "角色卡/世界书明文素材去重池。UNIQUE(kind, content_hash)，跨用户相同内容只存一份"
     },
     "characters": {
-      "keyFields": "user_id, name, card_text, model, temperature, avatar_url",
-      "note": "角色卡明文存储（服务端可读）"
+      "keyFields": "user_id, blob_id, name, card_text, model, temperature, avatar_url, allow_relay",
+      "note": "用户角色卡元数据。blob_id 指向 content_blobs；card_text 保留作兼容/迁移来源；allow_relay 控制是否可注入接力"
     },
     "world_books": {
-      "keyFields": "user_id, name, description, entries_json",
-      "note": "entries_json 存储 JSON 字符串，读取时 json.loads()"
+      "keyFields": "user_id, blob_id, name, description, entries_json, allow_relay",
+      "note": "用户世界书元数据。blob_id 指向 content_blobs；entries_json 保留作兼容/迁移来源；读取时从 blob content_text 回退到 entries_json"
     }
   }
 }

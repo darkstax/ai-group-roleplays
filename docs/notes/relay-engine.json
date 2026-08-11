@@ -1,14 +1,15 @@
 {
   "section": "接力引擎细节",
-  "source": "CLAUDE.md → 开发注意事项 → 接力引擎细节",
+  "source": "backend/app/routers/relay.py + backend/app/services/relay_engine.py",
   "file": "backend/app/services/relay_engine.py",
   "keyFunction": "build_character_messages()",
   "purpose": "为每个角色构建独立的 messages 数组发送给 AI",
   "mechanics": {
     "dataSources": {
-      "characters": "characters 表（card_text, model, temperature, avatar_url）",
-      "worldBooks": "world_books 表（entries_json → 关键词匹配）"
+      "characters": "characters 元数据 + content_blobs.content_text。仅 allow_relay=1 的角色卡会被读取；COALESCE(blob.content_text, characters.card_text) 兼容旧数据",
+      "worldBooks": "world_books 元数据 + content_blobs.content_text。仅 allow_relay=1 的世界书会被读取；entries JSON 解析后做关键词匹配"
     },
+    "libraryPrivacy": "角色卡和世界书是明文全站去重素材库；房间配置只引用 ID，不复制素材内容。聊天消息和房间配置仍加密",
     "override": {
       "model": "角色卡可覆盖房间级别的 model",
       "temperature": "角色卡可覆盖房间级别的 temperature"
@@ -26,6 +27,8 @@
   },
   "relayFlow": [
     "用户发消息 → 存储密文",
+    "前端发送解密后的房间配置和历史到 /api/rooms/{id}/relay",
+    "后端按 character_ids/world_book_ids 加载 allow_relay=1 的明文素材",
     "按 relay_order 依次调用每个角色的 AI",
     "每个角色的回复通过 SSE 流式推送给前端",
     "任一角色出错 → 中断本轮（不继续后续角色）"

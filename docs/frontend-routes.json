@@ -17,6 +17,6 @@
   ],
   "guards": {
     "router": "frontend/src/router/index.ts",
-    "beforeEach": "检查 token + derived_key 完整性，缺失 → /login。meta.requireAdmin → 检查 isAdmin"
+    "beforeEach": "检查 token + derived_key 完整性并实际恢复/解密 crypto store，失败 → 清理会话并进入 /login。meta.requireAdmin → 检查 isAdmin"
   }
 }

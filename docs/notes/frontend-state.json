@@ -1,16 +1,15 @@
 {
   "section": "前端状态管理",
-  "source": "CLAUDE.md → 开发注意事项 → 前端状态管理",
+  "source": "当前 frontend/src 实现",
   "stores": [
     {
       "name": "auth store",
       "file": "frontend/src/stores/auth.ts",
-      "persistence": "sessionStorage",
-      "fields": {
-        "jwt": "sessionStorage['jwt']",
-        "role": "sessionStorage['role']"
+      "persistence": {
+        "sessionStorage": ["jwt", "role"],
+        "localStorage": ["refresh_token"]
       },
-      "note": "关闭标签页自动清除，刷新页面保留"
+      "flow": "首次设置、注册、密码登录和 Passkey 登录都会通过 setAuth() 写入 access token、role、refresh token；TOTP 登录 API 同样返回可持久化 refresh token。静默刷新成功后 useApi.ts 会同时更新 access token 和轮换后的 refresh token；修改密码成功后 AccountView 会保存服务端返回的新会话。logout() 会清理本地 token 和加密状态"
     },
     {
       "name": "crypto store",
@@ -19,12 +18,30 @@
         "sessionStorage": ["derived_key (raw AES-256 key base64)"],
         "localStorage": ["encrypted_blob", "salt", "iv"]
       },
-      "flow": "登录时 deriveKey → 存 sessionStorage；解密 blob → 存 localStorage；刷新时从 sessionStorage 恢复 key → 解密 localStorage → 恢复状态"
+      "flow": "登录时 deriveKey → 存 sessionStorage；解密 blob → 存 localStorage；刷新时从 sessionStorage 恢复 key → 解密 localStorage → 恢复状态。账户恢复使用 createEmptyBlob() 创建与注册/首次设置一致的 {api_keys, custom_providers, characters, world_books} 空结构"
     }
   ],
+  "api": {
+    "file": "frontend/src/composables/useApi.ts",
+    "refresh": "JSON 请求和 SSE rawRequest 在 401 时共享串行 /api/auth/refresh；成功后保存新的 access token 和 refresh token，再重试原请求。服务端轮换时保留原 auth_method，前端可继续正确判断管理员提权方式",
+    "business401": "登录、Passkey 验证和管理员二次认证等凭据校验请求使用 autoLogout=false + skipRefresh=true；401 由 request() 解析后端 detail，不会刷新页面或误撤销当前会话",
+    "logout": "主动退出会先尽力调用 /api/auth/logout 撤销 refresh token family，再清理本地状态"
+  },
+  "adminElevation": {
+    "file": "frontend/src/components/AdminElevationDialog.vue",
+    "flow": "AdminInvitesView 与 AdminUsersView 共用提权对话框；组件解码当前 JWT auth_method，并读取 /users/me 的 TOTP/Passkey 状态，只展示服务端允许的认证方式。密码登录且未配置其他认证器时直接引导到 /settings/account"
+  },
+  "libraryDisclosure": {
+    "files": [
+      "frontend/src/views/CharactersView.vue",
+      "frontend/src/views/WorldBooksView.vue",
+      "frontend/src/views/RoomSettingsView.vue"
+    ],
+    "note": "角色卡和世界书是明文全站去重素材库。UI 在创建/编辑/房间绑定时提示：聊天内容和房间配置仍加密，allow_relay 只控制是否参与接力并发送给模型供应商"
+  },
   "guards": {
     "file": "frontend/src/router/index.ts",
-    "rule": "beforeEach 检查 token + derived_key 完整性，任一缺失 → 跳转 /login",
+    "rule": "异步 beforeEach 检查 token + derived_key 完整性，并调用 crypto.tryRestore() 实际导入密钥、解密 blob；缺失或解密失败 → 清理会话并跳转 /login",
     "admin": "meta.requireAdmin → 检查 role==='admin'"
   },
   "theme": {

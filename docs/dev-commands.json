@@ -1,0 +1,40 @@
+{
+  "source": "package scripts, tools/dev.py, backend requirements, Docker configuration",
+  "development": {
+    "fullStackHmr": "python3 tools/dev.py --install",
+    "fullStackHmrWithoutInstall": "python3 tools/dev.py",
+    "frontendHmrAgainstExistingApi": "python3 tools/dev.py --frontend-only --api-target http://127.0.0.1:8000",
+    "backendAutoReloadOnly": "python3 tools/dev.py --backend-only",
+    "backendWithoutReload": "python3 tools/dev.py --backend-only --no-backend-reload",
+    "backendOnly": "cd backend && uv run --with-requirements requirements.txt uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "frontendOnly": "cd frontend && npm run dev"
+  },
+  "verification": {
+    "backend": "uv run --with-requirements backend/requirements.txt python -m pytest -q backend/tests",
+    "frontend": "cd frontend && npm run build",
+    "frontendE2EInstall": "cd frontend && npx playwright install chromium",
+    "frontendE2E": "cd frontend && npm run test:e2e",
+    "frontendE2EIntegration": "cd frontend && npm run test:e2e:integration",
+    "frontendE2EAll": "cd frontend && npm run test:e2e:all",
+    "frontendAudit": "cd frontend && npm audit --audit-level=high",
+    "deployCli": "cd tools/deploy-frontend && npm test && npm run typecheck && npm audit --audit-level=high",
+    "containerSmoke": "python3 tools/container_smoke.py",
+    "containerSmokeExistingImage": "python3 tools/container_smoke.py --skip-build --image ai-group-roleplays:container-smoke",
+    "diff": "git diff --check"
+  },
+  "deployment": {
+    "containers": "docker compose up --build -d",
+    "frontendConfig": "Copy-Item deploy-frontend.config.example.json deploy-frontend.config.json，然后编辑 server/key/验证策略；JWT 与 SSH 口令不能写入配置",
+    "frontendResolvedPlan": "cd tools/deploy-frontend && node dist/cli.js --dry-run",
+    "frontendDoctor": "cd tools/deploy-frontend && node dist/cli.js doctor",
+    "frontendDoctorJson": "cd tools/deploy-frontend && node dist/cli.js doctor --json",
+    "frontendFullFromConfig": "cd tools/deploy-frontend && node dist/cli.js full",
+    "frontendFull": "cd tools/deploy-frontend && node dist/cli.js full --server https://chat.example.com --key ~/.ssh/id_ed25519 --verify",
+    "frontendFullBusyRetry": "cd tools/deploy-frontend && node dist/cli.js full --busy-attempts 8 --busy-interval-ms 1000",
+    "frontendStatus": "cd tools/deploy-frontend && node dist/cli.js status --server https://chat.example.com --key ~/.ssh/id_ed25519",
+    "frontendRollback": "cd tools/deploy-frontend && node dist/cli.js rollback --server https://chat.example.com --key ~/.ssh/id_ed25519",
+    "frontendStatusWithTokenFile": "cd tools/deploy-frontend && node dist/cli.js status --server https://chat.example.com --token-file ~/.config/ai-group-roleplays/deploy.token",
+    "frontendTokenEnvironment": "DEPLOY_FRONTEND_TOKEN=<elevated-jwt> node dist/cli.js status --server https://chat.example.com",
+    "frontendConfigEnvironment": "DEPLOY_FRONTEND_CONFIG=<path> node dist/cli.js full"
+  }
+}

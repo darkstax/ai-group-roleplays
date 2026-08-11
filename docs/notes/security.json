@@ -1,6 +1,18 @@
 {
   "section": "安全相关",
-  "source": "CLAUDE.md → 开发注意事项 → 安全相关",
+  "source": "代码审计修复后更新",
+  "boundaries": {
+    "encrypted": [
+      "rooms.encrypted_config + config_iv",
+      "messages.content + iv",
+      "users.encrypted_blob + salt + iv"
+    ],
+    "plaintext_deduplicated": [
+      "角色卡内容通过 content_blobs 明文全站去重",
+      "世界书 entries 通过 content_blobs 明文全站去重"
+    ],
+    "relayPermission": "characters.allow_relay / world_books.allow_relay 只控制是否可注入模型上下文，不控制是否明文保存"
+  },
   "items": [
     {
       "id": "web-crypto-context",
@@ -10,36 +22,98 @@
       "component": "frontend"
     },
     {
+      "id": "production-response-headers",
+      "title": "生产响应头与缓存边界",
+      "detail": "生产响应统一设置 CSP、HSTS（HTTPS origin）、X-Frame-Options DENY、nosniff、Referrer-Policy、COOP 和 Permissions-Policy。CSP 禁止外部脚本、object 和 frame，允许 self 脚本、Google Fonts 样式/字体、HTTPS 图片及 Element Plus 所需 inline style；API 始终 no-store，SPA 入口 no-store，hashed assets immutable",
+      "severity": "high",
+      "component": "backend"
+    },
+    {
       "id": "jwt-secret",
       "title": "JWT secret",
-      "detail": ".env 中的 SECRET_KEY 必须在生产环境更换。默认值 'change-me-in-production' 启动时会打印警告",
+      "detail": "生产环境中 SECRET_KEY 为空或为 change-me-in-production 会拒绝启动；开发环境仍会记录 critical 日志",
       "severity": "critical",
       "component": "backend",
       "configKey": "SECRET_KEY"
     },
     {
-      "id": "ssrf-protection",
-      "title": "SSRF 防护",
-      "detail": "relay.py 中自定义 base_url 只允许 http/https scheme（urlparse 检查），拒绝其他协议",
+      "id": "refresh-token-rotation",
+      "title": "Refresh token 轮换与撤销",
+      "detail": "refresh token 包含 jti/family/version/auth_version/auth_method，服务端 refresh_tokens 表跟踪状态。首次设置、注册、密码/TOTP/Passkey 登录和修改密码统一签发已跟踪会话；每次刷新都会轮换 refresh token，并把原始认证方式继承到新 access/refresh token，避免静默刷新放宽管理员异因子提权；旧 token 复用会撤销整个 family；refresh token 不能作为 API bearer；/api/auth/logout 会撤销当前 family",
       "severity": "high",
-      "file": "backend/app/routers/relay.py",
-      "line": "base_url validation"
+      "component": "backend",
+      "tables": ["refresh_tokens"]
     },
     {
-      "id": "passkey-challenge",
-      "title": "Passkey challenge 存储",
-      "detail": "存储在内存中（_pending_challenges dict），单进程，重启丢失。对本应用可接受，因为重启频率低且 challenge 时效短",
-      "severity": "info",
-      "file": "backend/app/routers/passkey.py",
-      "sharedState": "_pending_challenges: dict[str, bytes]"
+      "id": "access-token-revocation",
+      "title": "Access token 即时撤销",
+      "detail": "access token 携带 users.auth_version，所有 HTTP 认证和 debug WebSocket 都会与数据库当前版本比较。账户恢复或修改密码递增版本后，旧 access token 立即失效；修改密码会为当前浏览器返回新 access/refresh token",
+      "severity": "high",
+      "component": "backend",
+      "tables": ["users"]
+    },
+    {
+      "id": "account-recovery-reset",
+      "title": "账户恢复的数据边界",
+      "detail": "自助恢复和管理员恢复都要求设置 8–128 位的新密码；成功后替换用户加密 blob，删除无法由新密钥解密的旧房间/消息，递增 auth_version 以立即撤销 access token，撤销全部有效 refresh token，并清除旧 TOTP、Passkey、passkey-only blob key 和 SSH 公钥。角色卡和世界书明文素材不受影响；前端恢复对话框会明确展示此边界",
+      "severity": "high",
+      "component": "backend"
+    },
+    {
+      "id": "ssrf-protection",
+      "title": "SSRF 防护",
+      "detail": "relay 自定义 base_url 和 providers /models 只允许 http/https，并拒绝 private、loopback、link-local、multicast、reserved、unspecified 地址；/api/providers/models 需要登录",
+      "severity": "high",
+      "files": ["backend/app/routers/relay.py", "backend/app/routers/providers.py"]
+    },
+    {
+      "id": "webauthn-origin",
+      "title": "WebAuthn origin/rp_id",
+      "detail": "生产环境必须配置 PUBLIC_ORIGIN 和 WEBAUTHN_RP_ID；生产校验不依赖 Host/X-Forwarded-* 请求头。开发环境可回退到请求头；认证成功后会把验证器返回的 sign_count 持久化到实际 credential 记录",
+      "severity": "high",
+      "configKeys": ["PUBLIC_ORIGIN", "WEBAUTHN_RP_ID"]
+    },
+    {
+      "id": "debug-api",
+      "title": "Debug API",
+      "detail": "ENABLE_DEBUG_API 默认关闭，生产环境禁止开启。debug WebSocket 在握手及每条命令前复核数据库角色和 auth_version，不信任 token 内角色；tar 上传手动校验并解包，只允许 regular file/directory，拒绝 symlink/hardlink/device/fifo/sparse",
+      "severity": "critical",
+      "configKey": "ENABLE_DEBUG_API"
+    },
+    {
+      "id": "frontend-deploy-auth",
+      "title": "前端部署凭据与归档",
+      "detail": "生产部署 API 默认关闭且要求 elevated admin。CLI 优先通过 SSH challenge-response、DEPLOY_FRONTEND_TOKEN 或 --token-file 获取凭据；--token 仅保留兼容。客户端使用 ustar 路径和随机 multipart boundary，服务端仍独立执行安全解包与事务切换。状态、上传和回滚使用同级锁文件上的非阻塞操作系统锁，避免多 worker/进程同时切换 active/previous；忙时返回 409 + Retry-After。启动时使用阻塞锁恢复最后完整 backup/中断 rollback，并清除未提交 staging，不会把可能只解包一部分的目录上线。双方计算相同的 SHA-256 release_id，CLI 强制比对本地、上传解包和活动目录指纹，不一致时自动回滚",
+      "severity": "critical",
+      "configKey": "ENABLE_FRONTEND_DEPLOY_API"
+    },
+    {
+      "id": "rate-limiter-proxy",
+      "title": "限流来源 IP",
+      "detail": "RateLimiter 默认不信任 X-Forwarded-For；只有 request.client.host 命中 TRUSTED_PROXY_IPS 时才读取 XFF 首个地址",
+      "severity": "high",
+      "configKey": "TRUSTED_PROXY_IPS"
     },
     {
       "id": "admin-master-key",
       "title": "管理员主密钥",
-      "detail": "ADMIN_MASTER_KEY 用于加密恢复密钥。服务器迁移时必须手动携带此值，否则所有用户的恢复密钥将无法解密",
+      "detail": "ADMIN_MASTER_KEY 用于加密恢复密钥。生产环境必须配置；服务器迁移时必须携带此值，否则所有用户的恢复密钥将无法解密",
       "severity": "critical",
-      "configKey": "ADMIN_MASTER_KEY",
-      "migrationNote": "docker compose 环境变量或 .env 文件"
+      "configKey": "ADMIN_MASTER_KEY"
+    },
+    {
+      "id": "setup-token",
+      "title": "首次管理员 setup token",
+      "detail": "生产环境必须显式配置 FIRST_ADMIN_TOKEN；成功创建管理员后 token 会立即失效，8 位以下或 128 位以上的密码在消费 token 前被拒绝。生产日志不输出完整 token",
+      "severity": "critical",
+      "configKey": "FIRST_ADMIN_TOKEN"
+    },
+    {
+      "id": "totp-login",
+      "title": "TOTP-only 登录",
+      "detail": "/api/auth/login/totp 是 TOTP-only 单因素登录，不是密码后的 MFA。管理员高权限操作仍通过 /api/auth/admin/upgrade 做二次验证；前端会根据当前 JWT auth_method 和账户已启用的认证器筛选可用方式，无可用第二方式时引导到个人设置",
+      "severity": "medium",
+      "component": "backend"
     }
   ]
 }

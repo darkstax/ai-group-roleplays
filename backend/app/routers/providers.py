@@ -1,11 +1,17 @@
 """Provider listing and model auto-discovery."""
+import copy
+import ipaddress
 import json
 import logging
 import os
+import socket
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+from urllib.parse import urlparse
+from fastapi import APIRouter, Depends, HTTPException
 from app.config import settings
+from app.deps import get_current_user
 from app.models import ModelFetchRequest
+from app.services.providers_config import load_providers
 import httpx
 
 logger = logging.getLogger("uvicorn.error")
@@ -38,8 +44,7 @@ def _write_models_cache(cache: dict[str, list[str]]):
 
 
 def _load_providers():
-    with open(settings.providers_config, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = copy.deepcopy(load_providers())
     # Merge cached models into provider definitions
     cache = _read_models_cache()
     for p in data.get("providers", []):
@@ -51,17 +56,49 @@ def _load_providers():
     return data
 
 
+def _validate_public_models_url(base_url: str) -> str:
+    """Allow only public http(s) provider endpoints for /models discovery."""
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(400, "Invalid base_url scheme")
+
+    hostname = parsed.hostname
+    if not hostname:
+        raise HTTPException(400, "Invalid base_url: missing hostname")
+    if hostname.lower() == "localhost":
+        raise HTTPException(400, "Requests to internal/private addresses are not allowed")
+
+    try:
+        addrinfo = socket.getaddrinfo(hostname, parsed.port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise HTTPException(400, f"Cannot resolve hostname: {hostname}")
+
+    for _, _, _, _, sockaddr in addrinfo:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise HTTPException(400, "Requests to internal/private addresses are not allowed")
+
+    return base_url.rstrip("/")
+
+
 @router.get("")
 async def list_providers():
     return _load_providers()
 
 
 @router.post("/models")
-async def fetch_models(req: ModelFetchRequest):
+async def fetch_models(req: ModelFetchRequest, _user: dict = Depends(get_current_user)):
     """Proxy GET /models to provider API. Returns filtered chat model IDs.
     Also caches results for the matched provider_id if provided.
     """
-    base_url = req.base_url.rstrip("/")
+    base_url = _validate_public_models_url(req.base_url)
     models_url = f"{base_url}/models"
 
     headers = {
@@ -119,11 +156,8 @@ async def fetch_models(req: ModelFetchRequest):
     # Auto-cache: find matching provider_id from the base_url config
     provider_id = getattr(req, "provider_id", None) or ""
     if not provider_id:
-        from app.config import settings
         try:
-            with open(settings.providers_config, "r", encoding="utf-8") as f:
-                providers_data = json.load(f)
-            for p in providers_data.get("providers", []):
+            for p in load_providers().get("providers", []):
                 if p["base_url"].rstrip("/") == base_url:
                     provider_id = p["id"]
                     break

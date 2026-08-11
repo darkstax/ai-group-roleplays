@@ -2,6 +2,7 @@ import json
 import re
 import asyncio
 import ipaddress
+import logging
 import socket
 from urllib.parse import urlparse
 from typing import Optional
@@ -14,6 +15,7 @@ from fastapi.responses import StreamingResponse
 import aiosqlite
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _check_ssrf(url: str) -> None:
@@ -70,10 +72,11 @@ async def relay(
         _check_ssrf(custom_base_url)
         base_url = custom_base_url
     else:
-        from app.config import settings
-        with open(settings.providers_config, "r", encoding="utf-8") as f:
-            providers = json.load(f)["providers"]
-        provider = next((p for p in providers if p["id"] == provider_id), None)
+        from app.services.providers_config import load_providers
+        provider = next(
+            (p for p in load_providers().get("providers", []) if p["id"] == provider_id),
+            None,
+        )
         if not provider:
             raise HTTPException(400, f"Provider {provider_id} not found")
         base_url = provider["base_url"]
@@ -88,7 +91,13 @@ async def relay(
 
     for cid in character_ids:
         chars = await db.execute_fetchall(
-            "SELECT id, name, card_text, model, temperature, avatar_url FROM characters WHERE id = ? AND user_id = ?",
+            """
+            SELECT c.id, c.name, COALESCE(b.content_text, c.card_text) AS card_text,
+                   c.model, c.temperature, c.avatar_url
+            FROM characters c
+            LEFT JOIN content_blobs b ON b.id = c.blob_id
+            WHERE c.id = ? AND c.user_id = ? AND c.allow_relay = 1
+            """,
             (cid, user["id"])
         )
         if chars:
@@ -105,7 +114,15 @@ async def relay(
     # Load world book entries
     world_book_entries = []
     for wb_id in room_config.get("world_book_ids", []):
-        wbs = await db.execute_fetchall("SELECT entries_json FROM world_books WHERE id = ? AND user_id = ?", (wb_id, user["id"]))
+        wbs = await db.execute_fetchall(
+            """
+            SELECT COALESCE(b.content_text, w.entries_json) AS entries_json
+            FROM world_books w
+            LEFT JOIN content_blobs b ON b.id = w.blob_id
+            WHERE w.id = ? AND w.user_id = ? AND w.allow_relay = 1
+            """,
+            (wb_id, user["id"]),
+        )
         if wbs:
             entries = json.loads(wbs[0]["entries_json"])
             world_book_entries.extend(entries)
@@ -137,6 +154,7 @@ async def relay(
 
     async def event_stream():
         queue = asyncio.Queue()
+        relay_failed = False
 
         async def on_token(data):
             await queue.put(("token", data))
@@ -145,13 +163,22 @@ async def relay(
             await queue.put(("turn_done", data))
 
         async def on_error(data):
+            nonlocal relay_failed
+            relay_failed = True
             await queue.put(("error", data))
 
         async def run_relay():
-            new_msgs = await execute_relay(
-                enhanced_config, history, api_key, base_url, on_token, on_turn_done, on_error,
-            )
-            await queue.put(("round_done", {"new_messages_count": len(new_msgs)}))
+            try:
+                new_msgs = await execute_relay(
+                    enhanced_config, history, api_key, base_url, on_token, on_turn_done, on_error,
+                )
+                if not relay_failed:
+                    await queue.put(("round_done", {"new_messages_count": len(new_msgs)}))
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Unexpected relay failure for room_id=%s", room_id)
+                await on_error({"speaker": "系统", "error": "接力服务异常，请稍后重试"})
 
         task = asyncio.create_task(run_relay())
 

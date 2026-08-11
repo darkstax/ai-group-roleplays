@@ -44,6 +44,26 @@ async def init_db():
 
 async def _migrate_columns(db: aiosqlite.Connection):
     """Add columns that were added after the table was first created."""
+    await db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS refresh_tokens (
+            jti TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            family_id TEXT NOT NULL,
+            token_version INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            expires_at TIMESTAMP NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            rotated_at TIMESTAMP,
+            revoked_at TIMESTAMP,
+            last_used_at TIMESTAMP,
+            replaced_by_jti TEXT,
+            revocation_reason TEXT
+        )
+        """
+    )
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id)")
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens(family_id)")
     migrations = [
         ("characters", "model", "TEXT DEFAULT ''"),
         ("characters", "temperature", "REAL DEFAULT 0.7"),
@@ -51,6 +71,7 @@ async def _migrate_columns(db: aiosqlite.Connection):
         ("users", "passkey_only_enabled", "INTEGER DEFAULT 0"),
         ("users", "passkey_encrypted_blob_key", "TEXT DEFAULT ''"),
         ("users", "ssh_public_keys", "TEXT DEFAULT '[]'"),
+        ("users", "auth_version", "INTEGER NOT NULL DEFAULT 1"),
     ]
     for table, column, col_type in migrations:
         try:

@@ -5,6 +5,7 @@ from app.database import get_db
 from app.crypto import encrypt_admin_master, decrypt_admin_master, generate_recovery_key
 import hmac
 from app.config import settings
+from app.services.account_recovery import reset_encrypted_account
 import secrets
 import aiosqlite
 
@@ -60,7 +61,12 @@ async def generate_user_recovery_key(user_id: int, admin: dict = Depends(require
 
 
 @router.post("/users/{user_id}/reset-with-recovery")
-async def reset_with_recovery(user_id: int, req: RecoveryResetRequest, db: aiosqlite.Connection = Depends(get_db)):
+async def reset_with_recovery(
+    user_id: int,
+    req: RecoveryResetRequest,
+    admin: dict = Depends(require_admin_elevated),
+    db: aiosqlite.Connection = Depends(get_db),
+):
     """User provides recovery key + new encrypted blob to reset their password."""
     if not req.recovery_key:
         raise HTTPException(400, "recovery_key required")
@@ -81,10 +87,13 @@ async def reset_with_recovery(user_id: int, req: RecoveryResetRequest, db: aiosq
     if not hmac.compare_digest(stored_key.encode(), req.recovery_key.encode()):
         raise HTTPException(403, "Invalid recovery key")
 
-    # Reset: update encrypted blob, clear recovery key
-    await db.execute(
-        "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, encrypted_recovery_key = NULL WHERE id = ?",
-        (req.new_encrypted_blob, req.salt, req.iv, user_id),
+    await reset_encrypted_account(
+        db,
+        user_id=user_id,
+        new_password=req.new_password,
+        encrypted_blob=req.new_encrypted_blob,
+        salt=req.salt,
+        iv=req.iv,
     )
     await db.commit()
-    return {"ok": True, "note": "Password reset. Please set a new password via the frontend."}
+    return {"ok": True, "note": "Password and encrypted data reset."}

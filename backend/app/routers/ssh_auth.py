@@ -9,7 +9,7 @@ from app.deps import get_current_user
 from app.database import get_db
 from app.models import SSHRegisterRequest, SSHChallengeRequest, SSHVerifyRequest
 from app.ssh_verify import parse_ssh_public_key, compute_fingerprint, verify_ssh_signature
-from app.crypto import create_jwt
+from app.crypto import create_access_token
 from app.rate_limiter import RateLimiter
 from app.audit import audit_event
 import aiosqlite
@@ -135,19 +135,22 @@ async def ssh_verify(req: SSHVerifyRequest, db: aiosqlite.Connection = Depends(g
         raise HTTPException(401, "Key not found")
 
     try:
-        sig_bytes = base64.b64decode(req.signature)
+        sig_bytes = base64.b64decode(req.signature, validate=True)
     except Exception:
         raise HTTPException(400, "Invalid base64 signature")
+    if len(sig_bytes) > 16 * 1024:
+        raise HTTPException(400, "Signature payload is too large")
 
     if not verify_ssh_signature(key_content, pending["challenge"], sig_bytes):
         raise HTTPException(401, "Signature verification failed")
 
-    token = create_jwt({
-        "sub": str(user["id"]),
-        "role": user["role"],
-        "auth_level": "elevated",
-        "auth_method": "ssh_key",
-        "auth_methods": ["ssh_key"],
-    })
+    token = create_access_token(
+        user["id"],
+        user["role"],
+        user["auth_version"],
+        auth_level="elevated",
+        auth_method="ssh_key",
+        auth_methods=["ssh_key"],
+    )
 
     return {"token": token, "user_id": user["id"], "role": user["role"], "auth_level": "elevated"}

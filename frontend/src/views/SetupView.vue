@@ -4,14 +4,14 @@
       <template #header>
         <h2 class="text-xl font-bold text-center">首次管理员设置</h2>
       </template>
-      <el-form v-if="!setupComplete" @submit.prevent="handleSetup">
+      <el-form v-if="!setupComplete">
         <el-form-item label="用户名">
           <el-input v-model="username" />
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="password" type="password" show-password />
+          <el-input v-model="password" type="password" show-password @keyup.enter="handleSetup" />
         </el-form-item>
-        <el-button type="primary" native-type="submit" :loading="loading" class="w-full">创建管理员</el-button>
+        <el-button type="primary" :loading="loading" class="w-full" @click="handleSetup">创建管理员</el-button>
       </el-form>
       <div v-else class="text-center">
         <p class="mb-4" style="color: var(--theme-success)">管理员创建成功！</p>
@@ -49,13 +49,18 @@ onMounted(async () => {
 })
 
 async function handleSetup() {
+  if (loading.value) return
+  const token = route.query.token as string
+  if (!token) {
+    ElMessage.error('缺少设置 token')
+    return
+  }
+  if (password.value.length < 8 || password.value.length > 128) {
+    ElMessage.warning('密码长度必须为 8–128 个字符')
+    return
+  }
   loading.value = true
   try {
-    const token = route.query.token as string
-    if (!token) {
-      ElMessage.error('缺少设置 token')
-      return
-    }
     const saltArray = window.crypto.getRandomValues(new Uint8Array(16))
     const salt = btoa(String.fromCharCode(...saltArray))
     const key = await cryptoStore.deriveKey(password.value, salt)
@@ -66,7 +71,7 @@ async function handleSetup() {
       method: 'POST',
       body: JSON.stringify({ token, username: username.value, password: password.value, encrypted_blob: encrypted, salt, iv }),
     })
-    auth.setAuth(data.token, 'admin')
+    auth.setAuth(data.token, 'admin', data.refresh_token)
     await cryptoStore.unlock(password.value, salt, iv, encrypted)
     setupComplete.value = true
   } catch (e: any) {

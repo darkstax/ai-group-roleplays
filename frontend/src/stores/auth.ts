@@ -23,6 +23,11 @@ export const useAuthStore = defineStore('auth', () => {
     sessionStorage.setItem('jwt', t)
   }
 
+  function setRefreshToken(rt: string) {
+    refreshToken.value = rt
+    localStorage.setItem('refresh_token', rt)
+  }
+
   function logout() {
     token.value = null
     refreshToken.value = null
@@ -39,5 +44,5 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = computed(() => !!token.value)
   const isAdmin = computed(() => role.value === 'admin')
 
-  return { token, refreshToken, role, setAuth, setToken, logout, isLoggedIn, isAdmin }
+  return { token, refreshToken, role, setAuth, setToken, setRefreshToken, logout, isLoggedIn, isAdmin }
 })

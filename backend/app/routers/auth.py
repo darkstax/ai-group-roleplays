@@ -2,6 +2,7 @@ import json
 import base64
 import hmac
 import logging
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, Request
 from app.database import get_db
 from app.models import (
@@ -10,7 +11,7 @@ from app.models import (
     SelfRecoveryRequest, RefreshRequest,
 )
 from app.crypto import (
-    hash_password, verify_password, create_jwt, create_refresh_token,
+    hash_password, verify_password, create_access_token, create_refresh_token,
     generate_totp_secret, verify_totp, generate_totp_uri,
     decrypt_admin_master,
 )
@@ -18,6 +19,14 @@ from app.config import settings
 from app.deps import get_current_user, require_admin
 from app.rate_limiter import RateLimiter
 from app.audit import audit_event
+from app.services.account_recovery import reset_encrypted_account
+from app.services.auth_sessions import (
+    issue_session_tokens,
+    store_refresh_token,
+    revoke_refresh_family,
+    mark_refresh_rotated,
+    mark_refresh_reused,
+)
 import aiosqlite
 
 from webauthn import verify_authentication_response, generate_authentication_options
@@ -39,6 +48,10 @@ _recovery_rl = RateLimiter(times=10, window_seconds=60)
 
 # Elevation challenge store — auth.py manages its own passkey elevation flow independently
 _elevation_challenges: dict[str, bytes] = {}  # key: f"elevate:{user_id}"
+
+
+def _utcnow_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _b64url_decode(s: str) -> bytes:
@@ -75,11 +88,16 @@ async def register(req: RegisterRequest, request: Request, db: aiosqlite.Connect
         await db.commit()
         audit_event("register", user_id=req.username, ip=ip, success=False, detail="invalid invite code")
         raise HTTPException(400, "Invalid or expired invite code")
+    token, refresh = await issue_session_tokens(
+        db,
+        user_id=user_id,
+        role="user",
+        auth_version=1,
+        auth_method="password",
+    )
     await db.commit()
-
-    token = create_jwt({"sub": str(user_id), "role": "user", "auth_level": "normal", "auth_method": "password"})
     audit_event("register", user_id=user_id, ip=ip, success=True)
-    return {"token": token, "user_id": user_id}
+    return {"token": token, "refresh_token": refresh, "user_id": user_id}
 
 
 @router.post("/login")
@@ -94,8 +112,14 @@ async def login(req: LoginRequest, request: Request, db: aiosqlite.Connection = 
         audit_event("login", user_id=user["id"], ip=ip, success=False, detail="bad password")
         raise HTTPException(401, "Invalid credentials")
 
-    token = create_jwt({"sub": str(user["id"]), "role": user["role"], "auth_level": "normal", "auth_method": "password"})
-    refresh = create_refresh_token(user["id"], user["role"])
+    token, refresh = await issue_session_tokens(
+        db,
+        user_id=user["id"],
+        role=user["role"],
+        auth_version=user["auth_version"],
+        auth_method="password",
+    )
+    await db.commit()
     audit_event("login", user_id=user["id"], ip=ip, success=True, detail="password")
     return LoginResponse(
         token=token,
@@ -111,6 +135,7 @@ async def login(req: LoginRequest, request: Request, db: aiosqlite.Connection = 
 
 @router.post("/login/totp")
 async def login_totp(req: TotpLoginRequest, request: Request, db: aiosqlite.Connection = Depends(get_db), _rl: None = Depends(_totp_rl.depends)):
+    """TOTP-only login for accounts that authenticate directly with an authenticator code."""
     ip = request.client.host if request.client else "unknown"
     users = await db.execute_fetchall("SELECT * FROM users WHERE username = ?", (req.username,))
     if not users:
@@ -118,17 +143,25 @@ async def login_totp(req: TotpLoginRequest, request: Request, db: aiosqlite.Conn
         raise HTTPException(401, "Invalid credentials")
     user = dict(users[0])
     if not user["totp_enabled"] or not user["totp_secret"]:
-        raise HTTPException(400, "TOTP not enabled")
+        raise HTTPException(400, "TOTP-only login is not enabled for this account")
     if not user.get("is_active", True):
         raise HTTPException(403, "Account disabled")
     if not verify_totp(user["totp_secret"], req.code):
         audit_event("totp_login", user_id=user["id"], ip=ip, success=False, detail="bad code")
         raise HTTPException(401, "Invalid TOTP code")
 
-    token = create_jwt({"sub": str(user["id"]), "role": user["role"], "auth_level": "normal", "auth_method": "totp"})
+    token, refresh = await issue_session_tokens(
+        db,
+        user_id=user["id"],
+        role=user["role"],
+        auth_version=user["auth_version"],
+        auth_method="totp",
+    )
+    await db.commit()
     audit_event("totp_login", user_id=user["id"], ip=ip, success=True, detail="totp")
     return LoginResponse(
         token=token,
+        refresh_token=refresh,
         encrypted_blob=user["encrypted_blob"],
         salt=user["salt"],
         iv=user["iv"],
@@ -140,7 +173,7 @@ async def login_totp(req: TotpLoginRequest, request: Request, db: aiosqlite.Conn
 
 @router.post("/totp/setup")
 async def setup_totp(req: TotpSetupRequest, user: dict = Depends(get_current_user), db: aiosqlite.Connection = Depends(get_db)):
-    # If TOTP already enabled, require elevated auth to reconfigure
+    # TOTP setup is single-factor account login, not a second-step MFA enrollment flow.
     if user.get("totp_enabled"):
         raise HTTPException(400, "TOTP already enabled. Disable it first before reconfiguring.")
     if not verify_totp(req.secret, req.code):
@@ -191,12 +224,13 @@ async def admin_upgrade(
     if user["role"] != "admin":
         raise HTTPException(403, "Not an admin")
     if user.get("auth_level") == "elevated":
-        token = create_jwt({
-            "sub": str(user["id"]),
-            "role": user["role"],
-            "auth_level": "elevated",
-            "auth_method": user.get("auth_method") or "password",
-        })
+        token = create_access_token(
+            user["id"],
+            user["role"],
+            user["auth_version"],
+            auth_level="elevated",
+            auth_method=user.get("auth_method") or "password",
+        )
         return {"token": token, "already_elevated": True}
 
     current_method = user.get("auth_method")
@@ -246,10 +280,8 @@ async def admin_upgrade(
         if not matched_cred:
             raise HTTPException(401, "Credential not found")
 
-        host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost"))
-        rp_id = host.split(":")[0]
-        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-        origin = f"{proto}://{host}"
+        rp_id = settings.get_webauthn_rp_id(request)
+        origin = settings.get_public_origin(request)
 
         try:
             verify_authentication_response(
@@ -266,13 +298,14 @@ async def admin_upgrade(
         raise HTTPException(400, "Invalid method")
 
     methods = [current_method, req.method]
-    token = create_jwt({
-        "sub": str(user["id"]),
-        "role": "admin",
-        "auth_level": "elevated",
-        "auth_method": req.method,
-        "auth_methods": methods,
-    })
+    token = create_access_token(
+        user["id"],
+        "admin",
+        user["auth_version"],
+        auth_level="elevated",
+        auth_method=req.method,
+        auth_methods=methods,
+    )
     return {"token": token}
 
 
@@ -289,8 +322,7 @@ async def passkey_elevation_options(
     if not existing_creds:
         raise HTTPException(400, "No passkey registered")
 
-    host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost"))
-    rp_id = host.split(":")[0]
+    rp_id = settings.get_webauthn_rp_id(request)
     allow = [
         PublicKeyCredentialDescriptor(id=_b64url_decode(c["credential_id"]))
         for c in existing_creds
@@ -335,19 +367,22 @@ async def self_recovery(req: SelfRecoveryRequest, request: Request, db: aiosqlit
         audit_event("recovery", user_id=user_row["id"], ip=ip, success=False, detail="bad recovery key")
         raise HTTPException(403, "Invalid recovery key")
 
-    # Reset: update encrypted blob, salt, iv; clear recovery key
-    await db.execute(
-        "UPDATE users SET encrypted_blob = ?, salt = ?, iv = ?, encrypted_recovery_key = NULL WHERE id = ?",
-        (req.new_encrypted_blob, req.salt, req.iv, user_row["id"]),
+    await reset_encrypted_account(
+        db,
+        user_id=user_row["id"],
+        new_password=req.new_password,
+        encrypted_blob=req.new_encrypted_blob,
+        salt=req.salt,
+        iv=req.iv,
     )
     await db.commit()
     audit_event("recovery", user_id=user_row["id"], ip=ip, success=True, detail="password reset via recovery key")
-    return {"ok": True}
+    return {"ok": True, "encrypted_data_cleared": True}
 
 
 @router.post("/refresh")
 async def refresh_token(req: RefreshRequest, request: Request, db: aiosqlite.Connection = Depends(get_db)):
-    """Exchange a valid refresh token for a new access token."""
+    """Exchange a valid refresh token for a new access token and rotated refresh token."""
     from app.crypto import decode_jwt, JWTError
     ip = request.client.host if request.client else "unknown"
     try:
@@ -361,16 +396,163 @@ async def refresh_token(req: RefreshRequest, request: Request, db: aiosqlite.Con
         raise HTTPException(401, "Invalid token type")
 
     user_id = payload.get("sub")
-    user = await db.execute_fetchall("SELECT id, role FROM users WHERE id = ?", (int(user_id),))
+    refresh_jti = payload.get("jti")
+    refresh_family = payload.get("family")
+    refresh_version = int(payload.get("version") or 0)
+    if not user_id or not refresh_jti or not refresh_family or refresh_version < 1:
+        audit_event("token_refresh", ip=ip, success=False, detail="refresh token missing lineage")
+        raise HTTPException(401, "Invalid refresh token")
+
+    tokens = await db.execute_fetchall(
+        """
+        SELECT jti, user_id, family_id, token_version, status, expires_at
+        FROM refresh_tokens
+        WHERE jti = ?
+        """,
+        (refresh_jti,),
+    )
+    if not tokens:
+        audit_event("token_refresh", user_id=user_id, ip=ip, success=False, detail="refresh token not tracked")
+        raise HTTPException(401, "Invalid refresh token")
+
+    token_row = dict(tokens[0])
+    revoked_at = _utcnow_iso()
+    if token_row["family_id"] != refresh_family or int(token_row["token_version"]) != refresh_version:
+        await revoke_refresh_family(
+            db,
+            family_id=token_row["family_id"],
+            revoked_at=revoked_at,
+            reason="refresh lineage mismatch",
+        )
+        await db.commit()
+        audit_event("token_refresh", user_id=token_row["user_id"], ip=ip, success=False, detail="refresh lineage mismatch")
+        raise HTTPException(401, "Invalid refresh token")
+
+    if token_row["status"] != "active":
+        await mark_refresh_reused(
+            db,
+            jti=refresh_jti,
+            revoked_at=revoked_at,
+            reason="refresh token reuse detected",
+        )
+        await revoke_refresh_family(
+            db,
+            family_id=refresh_family,
+            revoked_at=revoked_at,
+            reason="refresh token reuse detected",
+        )
+        await db.commit()
+        audit_event("token_refresh", user_id=token_row["user_id"], ip=ip, success=False, detail="refresh token reuse detected")
+        raise HTTPException(401, "Refresh token already used or revoked")
+
+    expires_at = datetime.fromisoformat(str(token_row["expires_at"]))
+    if expires_at <= datetime.now(timezone.utc):
+        await db.execute(
+            """
+            UPDATE refresh_tokens
+            SET status = 'revoked',
+                revoked_at = COALESCE(revoked_at, ?),
+                revocation_reason = COALESCE(revocation_reason, 'refresh token expired')
+            WHERE jti = ?
+            """,
+            (revoked_at, refresh_jti),
+        )
+        await db.commit()
+        audit_event("token_refresh", user_id=token_row["user_id"], ip=ip, success=False, detail="refresh token expired in store")
+        raise HTTPException(401, "Invalid or expired refresh token")
+
+    user = await db.execute_fetchall(
+        "SELECT id, role, auth_version FROM users WHERE id = ?", (int(user_id),)
+    )
     if not user:
+        await db.execute(
+            """
+            UPDATE refresh_tokens
+            SET status = 'revoked',
+                revoked_at = COALESCE(revoked_at, ?),
+                revocation_reason = COALESCE(revocation_reason, 'user not found')
+            WHERE family_id = ?
+            """,
+            (revoked_at, refresh_family),
+        )
+        await db.commit()
         raise HTTPException(401, "User not found")
 
     user = dict(user[0])
-    new_token = create_jwt({
-        "sub": str(user["id"]),
-        "role": user["role"],
-        "auth_level": "normal",
-        "auth_method": "refresh",
-    })
+    try:
+        refresh_auth_version = int(payload.get("auth_version", 1))
+    except (TypeError, ValueError):
+        refresh_auth_version = 0
+    if refresh_auth_version != int(user["auth_version"]):
+        await revoke_refresh_family(
+            db,
+            family_id=refresh_family,
+            revoked_at=revoked_at,
+            reason="authentication version changed",
+        )
+        await db.commit()
+        audit_event(
+            "token_refresh",
+            user_id=user["id"],
+            ip=ip,
+            success=False,
+            detail="authentication version changed",
+        )
+        raise HTTPException(401, "Refresh token has been revoked")
+
+    original_auth_method = str(payload.get("auth_method") or "password")
+    new_token = create_access_token(
+        user["id"], user["role"], user["auth_version"], auth_method=original_auth_method
+    )
+    new_refresh, new_jti, new_family, new_version, new_expires_at = create_refresh_token(
+        user["id"],
+        user["role"],
+        user["auth_version"],
+        auth_method=original_auth_method,
+        family_id=refresh_family,
+        token_version=refresh_version + 1,
+    )
+    await mark_refresh_rotated(
+        db,
+        jti=refresh_jti,
+        replaced_by_jti=new_jti,
+        rotated_at=revoked_at,
+    )
+    await store_refresh_token(
+        db,
+        user_id=user["id"],
+        jti=new_jti,
+        family_id=new_family,
+        token_version=new_version,
+        expires_at=new_expires_at,
+    )
+    await db.commit()
     audit_event("token_refresh", user_id=user["id"], ip=ip, success=True)
-    return {"token": new_token}
+    return {"token": new_token, "refresh_token": new_refresh}
+
+
+@router.post("/logout")
+async def logout(req: RefreshRequest, request: Request, db: aiosqlite.Connection = Depends(get_db)):
+    from app.crypto import decode_jwt, JWTError
+
+    ip = request.client.host if request.client else "unknown"
+    try:
+        payload = decode_jwt(req.refresh_token)
+    except JWTError:
+        audit_event("logout", ip=ip, success=False, detail="invalid refresh token")
+        raise HTTPException(401, "Invalid or expired refresh token")
+
+    if payload.get("type") != "refresh" or not payload.get("jti") or not payload.get("family"):
+        audit_event("logout", ip=ip, success=False, detail="invalid refresh token type")
+        raise HTTPException(401, "Invalid refresh token")
+
+    revoked_at = _utcnow_iso()
+    await revoke_refresh_family(
+        db,
+        family_id=payload["family"],
+        revoked_at=revoked_at,
+        reason="logout",
+    )
+    await db.commit()
+    audit_event("logout", user_id=payload.get("sub"), ip=ip, success=True)
+    return {"ok": True}

@@ -10,6 +10,28 @@ export type RequestOptions = RequestInit & {
 /** Guard against concurrent refresh attempts */
 let refreshPromise: Promise<boolean> | null = null
 
+function formatApiError(payload: unknown, fallback: string): string {
+  const detail = payload && typeof payload === 'object' && 'detail' in payload
+    ? (payload as { detail?: unknown }).detail
+    : payload
+
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const messages = detail.flatMap((item) => {
+      if (typeof item === 'string' && item.trim()) return [item]
+      if (item && typeof item === 'object' && 'msg' in item && typeof item.msg === 'string') {
+        return [item.msg]
+      }
+      return []
+    })
+    if (messages.length) return messages.join('; ')
+  }
+  if (detail && typeof detail === 'object' && 'msg' in detail && typeof detail.msg === 'string') {
+    return detail.msg
+  }
+  return fallback
+}
+
 async function tryRefreshToken(auth: ReturnType<typeof useAuthStore>): Promise<boolean> {
   if (!auth.refreshToken) return false
   try {
@@ -21,6 +43,9 @@ async function tryRefreshToken(auth: ReturnType<typeof useAuthStore>): Promise<b
     if (!resp.ok) return false
     const data = await resp.json()
     auth.setToken(data.token)
+    if (data.refresh_token) {
+      auth.setRefreshToken(data.refresh_token)
+    }
     return true
   } catch {
     return false
@@ -30,46 +55,69 @@ async function tryRefreshToken(auth: ReturnType<typeof useAuthStore>): Promise<b
 export function useApi() {
   const auth = useAuthStore()
 
-  async function request(path: string, options: RequestOptions = {}) {
-    const { autoLogout = true, skipRefresh = false, ...fetchOptions } = options
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(fetchOptions.headers as Record<string, string> || {}),
+  async function logout() {
+    const refreshToken = auth.refreshToken
+    if (refreshToken) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      }).catch(() => {})
     }
+    auth.logout()
+  }
+
+  async function rawRequest(path: string, options: RequestOptions = {}): Promise<Response> {
+    const { autoLogout = true, skipRefresh = false, ...fetchOptions } = options
+    const headers = new Headers(fetchOptions.headers)
+    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     if (auth.token) {
-      headers['Authorization'] = `Bearer ${auth.token}`
+      headers.set('Authorization', `Bearer ${auth.token}`)
     }
     const resp = await fetch(`/api${path}`, { ...fetchOptions, headers })
 
     // On 401: try silent refresh, then retry once
     if (resp.status === 401 && !skipRefresh && auth.refreshToken) {
       if (!refreshPromise) {
-        refreshPromise = tryRefreshToken(auth)
+        const pending = tryRefreshToken(auth)
+        refreshPromise = pending
+        void pending.finally(() => {
+          if (refreshPromise === pending) refreshPromise = null
+        })
       }
       const refreshed = await refreshPromise
-      refreshPromise = null
       if (refreshed) {
-        // Retry original request with new token
-        headers['Authorization'] = `Bearer ${auth.token}`
+        headers.set('Authorization', `Bearer ${auth.token}`)
         const retryResp = await fetch(`/api${path}`, { ...fetchOptions, headers })
-        if (retryResp.ok) return retryResp.json()
-        // If retry also fails, fall through to logout
+        if (retryResp.status !== 401) return retryResp
       }
     }
 
-    if (resp.status === 401) {
-      if (autoLogout) {
-        auth.logout()
-        window.location.href = '/login'
-      }
+    if (resp.status === 401 && autoLogout) {
+      await logout()
+      window.location.href = '/login'
       throw new Error('登录已过期，请重新登录')
     }
+    return resp
+  }
+
+  async function request(path: string, options: RequestOptions = {}) {
+    const resp = await rawRequest(path, options)
     if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: resp.statusText }))
-      throw new Error(err.detail || 'Request failed')
+      const fallback = resp.statusText || `Request failed (${resp.status})`
+      const body = await resp.text().catch(() => '')
+      if (!body) throw new Error(fallback)
+      let payload: unknown
+      try {
+        payload = JSON.parse(body)
+      } catch {
+        const plainText = body.trim()
+        throw new Error(plainText && !plainText.startsWith('<') ? plainText : fallback)
+      }
+      throw new Error(formatApiError(payload, fallback))
     }
     return resp.json()
   }
 
-  return { request }
+  return { request, rawRequest, logout }
 }

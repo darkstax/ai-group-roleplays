@@ -80,26 +80,7 @@
       </template>
     </el-dialog>
 
-    <!-- Elevated auth dialog -->
-    <el-dialog v-model="showElevate" title="需要提权认证" width="420" :close-on-click-modal="false">
-      <p class="mb-3 text-sm" style="color: var(--theme-text-secondary)">
-        管理员操作需要二次验证，请选择验证方式：
-      </p>
-      <el-radio-group v-model="elevateMethod" class="mb-4">
-        <el-radio value="totp">TOTP 验证码</el-radio>
-        <el-radio value="password">密码</el-radio>
-        <el-radio value="passkey">Passkey</el-radio>
-      </el-radio-group>
-      <el-input v-if="elevateMethod === 'totp'"
-        v-model="elevateCode" maxlength="6" placeholder="输入 6 位验证码" @keyup.enter="doElevate" />
-      <el-input v-else-if="elevateMethod === 'password'"
-        v-model="elevatePassword" type="password" show-password placeholder="输入登录密码" @keyup.enter="doElevate" />
-      <p v-else class="text-sm" style="color: var(--theme-text-muted)">点击「验证」后按提示完成 Passkey 认证</p>
-      <template #footer>
-        <el-button @click="showElevate = false">取消</el-button>
-        <el-button type="primary" :loading="elevating" @click="doElevate">验证</el-button>
-      </template>
-    </el-dialog>
+    <AdminElevationDialog v-model="showElevate" @elevated="handleElevated" />
   </div>
 </template>
 
@@ -107,14 +88,12 @@
 import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useResponsive } from '../composables/useResponsive'
-import { useAuthStore } from '../stores/auth'
-import { loginWithPasskey } from '../utils/webauthn'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import AdminElevationDialog from '../components/AdminElevationDialog.vue'
+import { ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 
 const { request } = useApi()
 const { isMobile } = useResponsive()
-const auth = useAuthStore()
 
 const invites = ref<any[]>([])
 const loading = ref(false)
@@ -125,12 +104,7 @@ const expiresInDays = ref(7)
 const generatedCode = ref('')
 
 const showElevate = ref(false)
-const elevatePassword = ref('')
-const elevateCode = ref('')
-const elevating = ref(false)
 let pendingAction: (() => Promise<void>) | null = null
-
-const elevateMethod = ref('totp')
 
 onMounted(() => fetchData())
 
@@ -150,51 +124,10 @@ async function fetchData() {
   }
 }
 
-async function doElevate() {
-  elevating.value = true
-  try {
-    const body: any = { method: elevateMethod.value }
-    if (elevateMethod.value === 'totp') {
-      body.code = elevateCode.value
-    } else if (elevateMethod.value === 'password') {
-      body.password = elevatePassword.value
-    } else if (elevateMethod.value === 'passkey') {
-      const options = await request('/auth/passkey/elevation/options', { method: 'POST', autoLogout: false })
-      const credential = await loginWithPasskey(options)
-      body.passkey_credential = credential
-    }
-    const data = await request('/auth/admin/upgrade', {
-      method: 'POST',
-      body: JSON.stringify(body),
-      autoLogout: false,
-    })
-    const newToken = typeof data.token === 'string' ? data.token : data.token?.token
-    if (newToken) {
-      auth.token = newToken
-      auth.role = 'admin'
-      sessionStorage.setItem('jwt', newToken)
-    }
-    showElevate.value = false
-    elevatePassword.value = ''
-    elevateCode.value = ''
-    ElMessage.success('提权成功')
-    if (pendingAction) {
-      await pendingAction()
-      pendingAction = null
-    }
-  } catch (err: any) {
-    if (err.message === '登录已过期，请重新登录') {
-      ElMessageBox.confirm('会话已失效，请重新登录后再试。', '提示', {
-        confirmButtonText: '重新登录',
-        cancelButtonText: '取消',
-        type: 'warning',
-      }).then(() => { auth.logout(); window.location.href = '/login' }).catch(() => {})
-    } else {
-      ElMessage.error('提权失败: ' + (err.message || '密码错误'))
-    }
-  } finally {
-    elevating.value = false
-  }
+async function handleElevated() {
+  const action = pendingAction
+  pendingAction = null
+  if (action) await action()
 }
 
 async function generateCode() {

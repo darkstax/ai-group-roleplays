@@ -4,7 +4,7 @@
       <template #header>
         <h2 class="text-xl font-bold text-center">注册</h2>
       </template>
-      <el-form @submit.prevent="handleRegister">
+      <el-form>
         <el-form-item label="邀请码">
           <el-input v-model="inviteCode" />
         </el-form-item>
@@ -12,9 +12,9 @@
           <el-input v-model="username" />
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="password" type="password" show-password />
+          <el-input v-model="password" type="password" show-password @keyup.enter="handleRegister" />
         </el-form-item>
-        <el-button type="primary" native-type="submit" @click="handleRegister" :loading="loading" class="w-full">注册</el-button>
+        <el-button type="primary" :loading="loading" class="w-full" @click="handleRegister">注册</el-button>
       </el-form>
       <div class="text-center mt-4">
         <router-link to="/login" class="text-sm" style="color: var(--theme-accent)">已有账号？登录</router-link>
@@ -41,6 +41,11 @@ const password = ref('')
 const loading = ref(false)
 
 async function handleRegister() {
+  if (loading.value) return
+  if (password.value.length < 8 || password.value.length > 128) {
+    ElMessage.warning('密码长度必须为 8–128 个字符')
+    return
+  }
   loading.value = true
   try {
     const saltArray = window.crypto.getRandomValues(new Uint8Array(16))
@@ -60,7 +65,7 @@ async function handleRegister() {
         iv,
       }),
     })
-    auth.setAuth(data.token, 'user')
+    auth.setAuth(data.token, 'user', data.refresh_token)
     await crypto.unlock(password.value, salt, iv, encrypted)
     router.push('/')
   } catch (e: any) {

@@ -201,7 +201,7 @@ const pwRules: FormRules = {
   oldPassword: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 个字符', trigger: 'blur' },
+    { min: 8, message: '密码至少 8 个字符', trigger: 'blur' },
   ],
   confirmPassword: [
     { required: true, message: '请确认新密码', trigger: 'blur' },
@@ -239,7 +239,7 @@ async function handleChangePassword() {
     // Re-encrypt blob with new key
     const { encrypted, iv } = await crypto.encrypt(JSON.stringify(blob), newKey)
 
-    await request('/users/me/change-password', {
+    const session = await request('/users/me/change-password', {
       method: 'POST',
       body: JSON.stringify({
         old_password: pwForm.oldPassword,
@@ -257,6 +257,8 @@ async function handleChangePassword() {
     const rawKey = await window.crypto.subtle.exportKey('raw', newKey)
     sessionStorage.setItem('derived_key', btoa(String.fromCharCode(...new Uint8Array(rawKey))))
     crypto.derivedKey = newKey
+    auth.setToken(session.token)
+    auth.setRefreshToken(session.refresh_token)
 
     ElMessage.success('密码修改成功')
     pwForm.oldPassword = ''

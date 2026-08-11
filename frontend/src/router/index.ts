@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useCryptoStore } from '../stores/crypto'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -27,7 +28,7 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (to.meta.requiresAuth) {
     if (!auth.token) {
@@ -39,6 +40,14 @@ router.beforeEach((to) => {
     if (!derivedKey || !encryptedBlob) {
       auth.logout()
       return { name: 'login' }
+    }
+    const crypto = useCryptoStore()
+    if (!crypto.derivedKey) {
+      const restored = await crypto.tryRestore()
+      if (restored === null) {
+        auth.logout()
+        return { name: 'login' }
+      }
     }
     // Admin route guard
     if (to.meta.requiresAdmin && !auth.isAdmin) {

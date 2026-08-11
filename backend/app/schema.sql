@@ -7,11 +7,14 @@ CREATE TABLE IF NOT EXISTS users (
     totp_enabled INTEGER DEFAULT 0,
     passkey_credentials TEXT DEFAULT '[]',
     passkey_enabled INTEGER DEFAULT 0,
+    passkey_only_enabled INTEGER DEFAULT 0,
+    passkey_encrypted_blob_key TEXT,
     encrypted_blob TEXT NOT NULL DEFAULT '{}',
     salt TEXT NOT NULL,
     iv TEXT NOT NULL,
     encrypted_recovery_key TEXT,
     ssh_public_keys TEXT DEFAULT '[]',
+    auth_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -24,6 +27,24 @@ CREATE TABLE IF NOT EXISTS invite_codes (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     expires_at TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    jti TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    family_id TEXT NOT NULL,
+    token_version INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'active',
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    rotated_at TIMESTAMP,
+    revoked_at TIMESTAMP,
+    last_used_at TIMESTAMP,
+    replaced_by_jti TEXT,
+    revocation_reason TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens(family_id);
 
 CREATE TABLE IF NOT EXISTS rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -4,14 +4,14 @@
       <template #header>
         <h2 class="text-xl font-bold text-center">AI Group Roleplays</h2>
       </template>
-      <el-form @submit.prevent="handleLogin">
+      <el-form>
         <el-form-item label="用户名">
           <el-input v-model="username" />
         </el-form-item>
         <el-form-item label="密码">
-          <el-input v-model="password" type="password" show-password />
+          <el-input v-model="password" type="password" show-password @keyup.enter="handleLogin" />
         </el-form-item>
-        <el-button type="primary" native-type="submit" :loading="loading" class="w-full">登录</el-button>
+        <el-button type="primary" :loading="loading" class="w-full" @click="handleLogin">登录</el-button>
       </el-form>
       <div class="my-3 text-center text-xs" style="color: var(--theme-text-muted)">── 或 ──</div>
       <el-button class="w-full" :loading="passkeyLoading" @click="handlePasskeyLogin">
@@ -35,7 +35,7 @@
     <!-- Recovery key dialog -->
     <el-dialog v-model="showRecovery" title="恢复密钥重置" width="420" :close-on-click-modal="false">
       <p class="text-sm mb-3" style="color: var(--theme-text-muted)">
-        输入管理员提供的恢复密钥和新密码，重置后将清空所有加密数据。
+        恢复会重置加密账户数据并删除原有房间和消息，同时移除 TOTP、Passkey 和 SSH 登录方式；角色卡与世界书素材仍会保留。
       </p>
       <el-form label-position="top">
         <el-form-item label="用户名">
@@ -93,6 +93,8 @@ async function handleLogin() {
     const data = await request('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username: username.value, password: password.value }),
+      autoLogout: false,
+      skipRefresh: true,
     })
     auth.setAuth(data.token, data.role, data.refresh_token)
     await crypto.unlock(password.value, data.salt, data.iv, data.encrypted_blob)
@@ -111,11 +113,15 @@ async function handlePasskeyLogin() {
     const options = await request('/auth/passkey/login/options', {
       method: 'POST',
       body: JSON.stringify({ username: username.value || '' }),
+      autoLogout: false,
+      skipRefresh: true,
     })
     const credential = await loginWithPasskey(options)
     const data = await request('/auth/passkey/login/verify', {
       method: 'POST',
       body: JSON.stringify({ username: username.value || '', credential }),
+      autoLogout: false,
+      skipRefresh: true,
     })
     // Passkey verified — check if passkey-only mode (blob_key returned)
     auth.setAuth(data.token, data.role, data.refresh_token)
@@ -166,6 +172,10 @@ async function handleRecovery() {
     ElMessage.warning('请输入新密码')
     return
   }
+  if (recoveryNewPassword.value.length < 8 || recoveryNewPassword.value.length > 128) {
+    ElMessage.warning('新密码长度必须为 8–128 个字符')
+    return
+  }
 
   recovering.value = true
   try {
@@ -177,13 +187,14 @@ async function handleRecovery() {
       body: JSON.stringify({
         username: recoveryUsername.value.trim(),
         recovery_key: recoveryKey.value.trim(),
+        new_password: recoveryNewPassword.value,
         new_encrypted_blob: encrypted,
         salt,
         iv,
       }),
     })
 
-    ElMessage.success('密码已重置，请使用新密码登录')
+    ElMessage.success('账户已恢复，请使用新密码登录并重新配置其他登录方式')
     showRecovery.value = false
     recoveryKey.value = ''
     recoveryNewPassword.value = ''

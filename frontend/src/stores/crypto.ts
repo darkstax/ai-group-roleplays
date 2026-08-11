@@ -95,13 +95,11 @@ export const useCryptoStore = defineStore('crypto', () => {
 
   async function createEmptyBlob(password: string): Promise<{ salt: string; iv: string; encrypted: string }> {
     assertCrypto()
-    // Generate random salt (16 bytes)
     const saltBytes = crypto.getRandomValues(new Uint8Array(16))
     const salt = btoa(String.fromCharCode(...saltBytes))
-    // Derive key from password
     const key = await deriveKey(password, salt)
-    // Encrypt empty blob
-    const { encrypted, iv } = await encrypt('{}', key)
+    const emptyBlob = { api_keys: {}, custom_providers: [], characters: [], world_books: [] }
+    const { encrypted, iv } = await encrypt(JSON.stringify(emptyBlob), key)
     return { salt, iv, encrypted }
   }
 

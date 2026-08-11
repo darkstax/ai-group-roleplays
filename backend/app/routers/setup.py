@@ -1,28 +1,27 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from app.database import get_db
-from app.crypto import hash_password, generate_first_admin_token
+from app.crypto import hash_password
 from app.models import SetupInitRequest
 from app.config import settings
+from app.services.auth_sessions import issue_session_tokens
+import aiosqlite
 
 router = APIRouter()
 
 
 @router.get("/status")
-async def setup_status():
-    from app.database import get_db as gdb
-    db = await gdb()
+async def setup_status(db: aiosqlite.Connection = Depends(get_db)):
     admins = await db.execute_fetchall("SELECT id FROM users WHERE role = 'admin'")
     return {"setup_complete": len(admins) > 0}
 
 
 @router.post("/init")
-async def init_admin(req: SetupInitRequest):
+async def init_admin(req: SetupInitRequest, db: aiosqlite.Connection = Depends(get_db)):
     if not settings.first_admin_token:
-        raise HTTPException(400, "No setup token configured")
+        raise HTTPException(400, "Setup token is not configured or has already been used")
     if req.token != settings.first_admin_token:
         raise HTTPException(403, "Invalid setup token")
 
-    db = await get_db()
     existing = await db.execute_fetchall("SELECT id FROM users WHERE role = 'admin'")
     if existing:
         raise HTTPException(400, "Admin already exists")
@@ -33,13 +32,14 @@ async def init_admin(req: SetupInitRequest):
            VALUES (?, ?, 'admin', ?, ?, ?)""",
         (req.username, pw_hash, req.encrypted_blob, req.salt, req.iv),
     )
+    user_id = cursor.lastrowid
+    token, refresh = await issue_session_tokens(
+        db,
+        user_id=user_id,
+        role="admin",
+        auth_version=1,
+        auth_method="password",
+    )
     await db.commit()
-
-    from app.crypto import create_jwt
-    token = create_jwt({
-        "sub": str(cursor.lastrowid),
-        "role": "admin",
-        "auth_level": "normal",
-        "auth_method": "password",
-    })
-    return {"token": token, "user_id": cursor.lastrowid}
+    settings.first_admin_token = ""
+    return {"token": token, "refresh_token": refresh, "user_id": user_id}

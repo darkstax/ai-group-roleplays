@@ -11,10 +11,11 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.deps import get_current_user
 from app.database import get_db
-from app.crypto import create_jwt, encrypt_blob_key_for_passkey, decrypt_blob_key_for_passkey
+from app.crypto import encrypt_blob_key_for_passkey, decrypt_blob_key_for_passkey
 from app.models import PasskeyLoginVerifyRequest
 from app.config import settings
 from app.rate_limiter import RateLimiter
+from app.services.auth_sessions import issue_session_tokens
 import aiosqlite
 
 from webauthn import (
@@ -78,13 +79,6 @@ def _b64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + pad)
 
 
-def _get_origin(request: Request) -> str:
-    """Derive the expected origin from the request."""
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost"))
-    return f"{proto}://{host}"
-
-
 @router.post("/passkey/register/options")
 async def passkey_register_options(
     request: Request,
@@ -92,7 +86,7 @@ async def passkey_register_options(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     """Generate WebAuthn registration options for an authenticated user."""
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
+    rp_id = settings.get_webauthn_rp_id(request)
 
     # Load existing credentials to exclude them
     existing_creds = json.loads(user.get("passkey_credentials") or "[]")
@@ -132,8 +126,8 @@ async def passkey_register_verify(
         raise HTTPException(400, "No pending registration challenge")
 
     body = await request.json()
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
-    origin = _get_origin(request)
+    rp_id = settings.get_webauthn_rp_id(request)
+    origin = settings.get_public_origin(request)
 
     try:
         verification = verify_registration_response(
@@ -180,7 +174,7 @@ async def passkey_login_options(
     body = await request.json()
     username = body.get("username", "").strip()
 
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
+    rp_id = settings.get_webauthn_rp_id(request)
 
     if username:
         # Original flow: restrict to this user's credentials
@@ -294,15 +288,21 @@ async def passkey_login_verify(
     if not matched_cred or not user:
         raise HTTPException(401, "Credential not found")
 
-    # Re-fetch complete user data to ensure we have all fields
-    full_user_rows = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (user["id"],))
-    if not full_user_rows:
-        raise HTTPException(401, "User not found")
-    user = dict(full_user_rows[0])
+    # Re-locate the credential in the list that will be serialized back to SQLite.
     existing_creds = json.loads(user.get("passkey_credentials") or "[]")
+    matched_cred = None
+    for credential in existing_creds:
+        try:
+            if _b64url_decode(credential["credential_id"]) == raw_id_bytes:
+                matched_cred = credential
+                break
+        except Exception:
+            continue
+    if not matched_cred:
+        raise HTTPException(401, "Credential not found")
 
-    rp_id = request.headers.get("host", "localhost").split(":")[0]
-    origin = _get_origin(request)
+    rp_id = settings.get_webauthn_rp_id(request)
+    origin = settings.get_public_origin(request)
 
     try:
         verification = verify_authentication_response(
@@ -323,16 +323,17 @@ async def passkey_login_verify(
         "UPDATE users SET passkey_credentials = ? WHERE id = ?",
         (json.dumps(existing_creds), user["id"]),
     )
+    token, refresh = await issue_session_tokens(
+        db,
+        user_id=user["id"],
+        role=user["role"],
+        auth_version=user["auth_version"],
+        auth_method="passkey",
+    )
     await db.commit()
-
-    token = create_jwt({
-        "sub": str(user["id"]),
-        "role": user["role"],
-        "auth_level": "normal",
-        "auth_method": "passkey",
-    })
     result = {
         "token": token,
+        "refresh_token": refresh,
         "user_id": user["id"],
         "role": user["role"],
         "totp_enabled": bool(user["totp_enabled"]),

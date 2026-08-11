@@ -90,6 +90,11 @@ class MessageCreateRequest(BaseModel):
     role: str = "user"
 
 
+class MessageUpdateRequest(BaseModel):
+    content: str
+    iv: str
+
+
 class RoomResponse(BaseModel):
     id: int
     user_id: int
@@ -121,6 +126,7 @@ class RecoveryRequest(BaseModel):
 
 class RecoveryResetRequest(BaseModel):
     recovery_key: str
+    new_password: str = Field(min_length=8, max_length=128)
     new_encrypted_blob: str
     salt: str
     iv: str
@@ -129,6 +135,7 @@ class RecoveryResetRequest(BaseModel):
 class SelfRecoveryRequest(BaseModel):
     username: str
     recovery_key: str
+    new_password: str = Field(min_length=8, max_length=128)
     new_encrypted_blob: str
     salt: str
     iv: str
@@ -150,7 +157,7 @@ class SSHVerifyRequest(BaseModel):
 class SetupInitRequest(BaseModel):
     token: str
     username: str
-    password: str
+    password: str = Field(min_length=8, max_length=128)
     encrypted_blob: str
     salt: str
     iv: str
@@ -167,4 +174,14 @@ class FrontendStatusResponse(BaseModel):
     file_count: int
     total_size_mb: float
     last_modified: Optional[str] = None
-    files: list[str] = []
+    files: list[str] = Field(default_factory=list)
+    release_id: Optional[str] = None
+    rollback_available: bool = False
+
+
+class FrontendDeployResponse(BaseModel):
+    ok: bool
+    file_count: int
+    total_size_mb: float
+    release_id: str
+    rollback_available: bool

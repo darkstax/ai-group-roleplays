@@ -6,21 +6,14 @@ import json
 import ast
 import io
 import sys
-import os
 import time
 import asyncio
 import logging
-import shutil
-import tarfile
-import tempfile
 import traceback
-from pathlib import Path
 from contextlib import redirect_stdout, redirect_stderr
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Request, UploadFile, File, Query
-from app.deps import require_admin_elevated
-from app.database import get_db
-from app.models import FrontendStatusResponse
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from app.deps import require_admin_elevated, validate_access_token_for_user
+from app.database import get_db, get_db_connection
 import aiosqlite
 
 logger = logging.getLogger("uvicorn.error")
@@ -143,32 +136,52 @@ def _execute_python(code: str, local_vars: dict) -> tuple[str, bool]:
     except Exception:
         return traceback.format_exc(), True
 
+
+async def _authorize_terminal_token(token: str, db: aiosqlite.Connection) -> tuple[dict, dict]:
+    from app.crypto import JWTError, decode_jwt
+
+    try:
+        payload = decode_jwt(token)
+        user_id = int(payload.get("sub", 0))
+    except (JWTError, TypeError, ValueError):
+        raise HTTPException(401, "Invalid token")
+    user_rows = await db.execute_fetchall("SELECT * FROM users WHERE id = ?", (user_id,))
+    if not user_rows:
+        raise HTTPException(401, "User not found")
+    user = dict(user_rows[0])
+    validate_access_token_for_user(payload, user)
+    if user["role"] != "admin" or payload.get("auth_level") != "elevated":
+        raise HTTPException(403, "Elevated admin required")
+    return payload, user
+
+
 @router.websocket("/terminal")
 async def debug_terminal(websocket: WebSocket):
     token = websocket.query_params.get("token", "")
     if not token:
         await websocket.close(code=4001, reason="Missing token")
         return
-    from app.crypto import decode_jwt
+    db = await get_db_connection()
     try:
-        payload = decode_jwt(token)
-    except Exception:
-        await websocket.close(code=4001, reason="Invalid token")
-        return
-    if payload.get("role") != "admin" or payload.get("auth_level") != "elevated":
-        await websocket.close(code=4003, reason="Elevated admin required")
+        await _authorize_terminal_token(token, db)
+    except HTTPException as exc:
+        await db.close()
+        code = 4003 if exc.status_code == 403 else 4001
+        await websocket.close(code=code, reason=exc.detail)
         return
 
     await websocket.accept()
     await websocket.send_json({"type": "system", "text": "Debug terminal connected. Type /help for commands.\n"})
     local_vars: dict = {}
 
-    from app.database import get_db_connection
-    db = await get_db_connection()
-
     try:
         while True:
             raw = await websocket.receive_text()
+            try:
+                await _authorize_terminal_token(token, db)
+            except HTTPException as exc:
+                await websocket.close(code=4001, reason=exc.detail)
+                return
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
@@ -264,120 +277,3 @@ async def _handle_command(websocket: WebSocket, db: aiosqlite.Connection, code: 
             await websocket.send_json({"type": "output", "text": "\n".join(lines)})
     else:
         await websocket.send_json({"type": "error", "text": f"Unknown command: {cmd}. Type /help"})
-
-
-# --- Frontend hot-deploy ---
-
-def _get_frontend_dist() -> Path:
-    override = os.environ.get("FRONTEND_DIST")
-    if override:
-        return Path(override)
-    return Path(__file__).parent.parent / "frontend" / "dist"
-
-
-def _validate_dist_path(dist_dir: Path, subpath: str) -> Path:
-    resolved = (dist_dir / subpath).resolve()
-    if not str(resolved).startswith(str(dist_dir.resolve())):
-        raise HTTPException(400, "Path traversal denied")
-    if ".." in subpath.replace("\\", "/").split("/"):
-        raise HTTPException(400, "Path traversal denied")
-    return resolved
-
-
-@router.get("/frontend/status")
-async def frontend_status(admin: dict = Depends(require_admin_elevated)):
-    dist_dir = _get_frontend_dist()
-    if not dist_dir.exists():
-        return FrontendStatusResponse(file_count=0, total_size_mb=0, files=[])
-
-    files = []
-    total_size = 0
-    newest_mtime = 0
-    for f in sorted(dist_dir.rglob("*")):
-        if f.is_file():
-            rel = str(f.relative_to(dist_dir)).replace("\\", "/")
-            files.append(rel)
-            st = f.stat()
-            total_size += st.st_size
-            if st.st_mtime > newest_mtime:
-                newest_mtime = st.st_mtime
-
-    last_modified = datetime.fromtimestamp(newest_mtime, tz=timezone.utc).isoformat() if files else None
-    logger.warning("Admin %s checking frontend status: %d files, %.2f MB", admin.get("id"), len(files), total_size / 1e6)
-
-    return FrontendStatusResponse(
-        file_count=len(files), total_size_mb=round(total_size / 1e6, 2),
-        last_modified=last_modified, files=files,
-    )
-
-
-@router.put("/frontend/file")
-async def frontend_put_file(
-    request: Request,
-    path: str = Query(..., description="Relative path within frontend/dist"),
-    admin: dict = Depends(require_admin_elevated),
-):
-    dist_dir = _get_frontend_dist()
-    target = _validate_dist_path(dist_dir, path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-
-    body = await request.body()
-    if len(body) > 10 * 1024 * 1024:
-        raise HTTPException(400, "File too large (max 10 MB)")
-
-    target.write_bytes(body)
-    logger.warning("Admin %s uploaded frontend file %s (%d bytes)", admin.get("id"), path, len(body))
-    return {"ok": True, "path": path, "size": len(body)}
-
-
-@router.put("/frontend/upload")
-async def frontend_upload(
-    file: UploadFile = File(...),
-    admin: dict = Depends(require_admin_elevated),
-):
-    if not file.filename or not file.filename.endswith((".tar.gz", ".tgz")):
-        raise HTTPException(400, "Expected .tar.gz or .tgz file")
-
-    dist_dir = _get_frontend_dist()
-    bak_dir = dist_dir.parent / "dist.bak"
-
-    content = await file.read()
-    if len(content) > 50 * 1024 * 1024:
-        raise HTTPException(400, "Archive too large (max 50 MB)")
-
-    with tempfile.NamedTemporaryFile(suffix=".tar.gz", delete=False) as tmp:
-        tmp.write(content)
-        tmp_path = tmp.name
-
-    try:
-        with tarfile.open(tmp_path, "r:gz") as tar:
-            file_count = 0
-            for member in tar.getmembers():
-                if member.name.startswith("/") or ".." in member.name:
-                    raise HTTPException(400, f"Unsafe path in archive: {member.name}")
-                file_count += 1
-                if file_count > 200:
-                    raise HTTPException(400, "Too many files in archive (max 200)")
-
-            if dist_dir.exists():
-                if bak_dir.exists():
-                    shutil.rmtree(bak_dir)
-                shutil.move(str(dist_dir), str(bak_dir))
-
-            dist_dir.mkdir(parents=True, exist_ok=True)
-            tar.extractall(str(dist_dir))
-
-        if not (dist_dir / "index.html").exists():
-            if bak_dir.exists():
-                if dist_dir.exists():
-                    shutil.rmtree(str(dist_dir))
-                shutil.move(str(bak_dir), str(dist_dir))
-            raise HTTPException(400, "Archive must contain index.html at root")
-
-        logger.warning("Admin %s deployed frontend: %d files (%.1f MB)", admin.get("id"), file_count, len(content) / 1e6)
-        return {"ok": True, "file_count": file_count, "size_mb": round(len(content) / 1e6, 2)}
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except Exception:
-            pass

@@ -4,6 +4,7 @@ import pyotp
 import base64
 import secrets
 import hashlib
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from app.config import settings
@@ -26,15 +27,54 @@ def create_jwt(payload: dict) -> str:
     return jwt.encode(data, settings.secret_key, algorithm=settings.jwt_algorithm)
 
 
-def create_refresh_token(user_id: int, role: str) -> str:
-    """Create a long-lived refresh token (7 days default)."""
+def create_access_token(
+    user_id: int,
+    role: str,
+    auth_version: int,
+    *,
+    auth_level: str = "normal",
+    auth_method: str,
+    auth_methods: list[str] | None = None,
+) -> str:
+    payload = {
+        "sub": str(user_id),
+        "role": role,
+        "type": "access",
+        "auth_version": auth_version,
+        "auth_level": auth_level,
+        "auth_method": auth_method,
+    }
+    if auth_methods is not None:
+        payload["auth_methods"] = auth_methods
+    return create_jwt(payload)
+
+
+def create_refresh_token(
+    user_id: int,
+    role: str,
+    auth_version: int = 1,
+    *,
+    auth_method: str = "password",
+    family_id: str | None = None,
+    token_version: int = 1,
+) -> tuple[str, str, str, int, datetime]:
+    """Create a long-lived refresh token with a unique token identifier."""
+    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_expire_days)
+    token_jti = str(uuid4())
+    token_family = family_id or str(uuid4())
     data = {
         "sub": str(user_id),
         "role": role,
         "type": "refresh",
-        "exp": datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_expire_days),
+        "jti": token_jti,
+        "family": token_family,
+        "version": token_version,
+        "auth_version": auth_version,
+        "auth_method": auth_method,
+        "exp": expires_at,
     }
-    return jwt.encode(data, settings.secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(data, settings.secret_key, algorithm=settings.jwt_algorithm)
+    return token, token_jti, token_family, token_version, expires_at
 
 
 def decode_jwt(token: str) -> dict:

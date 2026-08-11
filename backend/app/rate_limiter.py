@@ -9,8 +9,11 @@ Usage:
 """
 import time
 import asyncio
+import ipaddress
 from collections import defaultdict
 from fastapi import Request, HTTPException
+
+from app.config import settings
 
 
 class RateLimiter:
@@ -19,12 +22,27 @@ class RateLimiter:
         self.window = window_seconds
         self._hits: dict[str, list[float]] = defaultdict(list)
         self._lock = asyncio.Lock()
+        self._trusted_proxies = tuple(
+            ipaddress.ip_network(proxy, strict=False) for proxy in settings.trusted_proxy_ips
+        )
+
+    def _is_trusted_proxy(self, host: str | None) -> bool:
+        if not host or not self._trusted_proxies:
+            return False
+        try:
+            client_ip = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return any(client_ip in proxy for proxy in self._trusted_proxies)
 
     def _client_ip(self, request: Request) -> str:
         forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        return request.client.host if request.client else "unknown"
+        direct_ip = request.client.host if request.client else "unknown"
+        if forwarded and self._is_trusted_proxy(direct_ip):
+            candidate = forwarded.split(",")[0].strip()
+            if candidate:
+                return candidate
+        return direct_ip
 
     async def _check(self, request: Request) -> None:
         ip = self._client_ip(request)

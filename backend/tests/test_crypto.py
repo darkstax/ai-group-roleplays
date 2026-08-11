@@ -1,7 +1,7 @@
 import pytest
 from app.crypto import (
     hash_password, verify_password,
-    create_jwt, decode_jwt,
+    create_jwt, create_refresh_token, decode_jwt,
     encrypt_admin_master, decrypt_admin_master,
     generate_recovery_key, generate_first_admin_token,
 )
@@ -29,6 +29,18 @@ def test_jwt_invalid_token():
     from app.crypto import JWTError
     with pytest.raises(JWTError):
         decode_jwt("invalid.token.here")
+
+
+def test_refresh_token_contains_lineage_claims():
+    token, jti, family_id, version, expires_at = create_refresh_token(7, "user")
+    decoded = decode_jwt(token)
+    assert decoded["sub"] == "7"
+    assert decoded["type"] == "refresh"
+    assert decoded["jti"] == jti
+    assert decoded["family"] == family_id
+    assert decoded["version"] == version == 1
+    assert decoded["auth_version"] == 1
+    assert expires_at.tzinfo is not None
 
 
 def test_encrypt_decrypt_admin_master():

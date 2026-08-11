@@ -27,6 +27,13 @@
           <span v-else style="color: var(--theme-text-muted)">跟随房间默认</span>
         </template>
       </el-table-column>
+      <el-table-column label="接力复用" width="110">
+        <template #default="{ row }">
+          <el-tag :type="row.allow_relay ? 'success' : 'info'" size="small">
+            {{ row.allow_relay ? '已允许' : '未允许' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="created_at" label="创建时间" width="200" />
       <el-table-column prop="updated_at" label="更新时间" width="200" />
       <el-table-column label="操作" width="220">
@@ -54,6 +61,9 @@
             <div>
               <div class="font-semibold">{{ char.name }}</div>
               <div class="text-xs" style="color:var(--theme-text-muted)">{{ char.model || '跟随房间默认' }}</div>
+              <el-tag class="mt-1" :type="char.allow_relay ? 'success' : 'info'" size="small">
+                {{ char.allow_relay ? '可用于接力' : '仅保存，不参与接力' }}
+              </el-tag>
             </div>
           </div>
         </div>
@@ -116,6 +126,21 @@
             placeholder="粘贴或输入角色卡 Markdown 内容..."
           />
         </el-form-item>
+        <el-alert
+          type="warning"
+          show-icon
+          :closable="false"
+          title="明文素材库提醒"
+          description="角色卡内容会以明文进入全站去重素材库；聊天内容和房间配置仍按用户密钥加密。此开关只控制是否允许房间接力读取并发送给模型供应商。"
+          class="mb-3"
+        />
+        <el-form-item label="允许用于房间接力">
+          <el-switch
+            v-model="form.allow_relay"
+            active-text="允许复用到房间接力"
+            inactive-text="仅保存，不参与接力"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -174,6 +199,21 @@
             placeholder="角色卡 Markdown 内容..."
           />
         </el-form-item>
+        <el-alert
+          type="warning"
+          show-icon
+          :closable="false"
+          title="明文素材库提醒"
+          description="角色卡内容会以明文进入全站去重素材库；聊天内容和房间配置仍按用户密钥加密。此开关只控制是否允许房间接力读取并发送给模型供应商。"
+          class="mb-3"
+        />
+        <el-form-item label="允许用于房间接力">
+          <el-switch
+            v-model="editForm.allow_relay"
+            active-text="允许复用到房间接力"
+            inactive-text="仅保存，不参与接力"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showEdit = false">取消</el-button>
@@ -206,6 +246,7 @@ interface Character {
   model?: string
   temperature?: number
   avatar_url?: string
+  allow_relay?: boolean | number
   created_at: string
   updated_at: string
 }
@@ -220,11 +261,11 @@ const allModels = ref<string[]>([])
 
 // Create dialog state
 const showCreate = ref(false)
-const form = ref({ name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '' })
+const form = ref({ name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '', allow_relay: false })
 
 // Edit dialog state
 const showEdit = ref(false)
-const editForm = ref({ id: 0, name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '' })
+const editForm = ref({ id: 0, name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '', allow_relay: false })
 
 // File import
 const fileInput = ref<HTMLInputElement>()
@@ -257,7 +298,7 @@ async function fetchCharacters() {
 onMounted(fetchCharacters)
 
 function openCreate() {
-  form.value = { name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '' }
+  form.value = { name: '', card_text: '', model: '', temperature: 0.7, avatar_url: '', allow_relay: false }
   showCreate.value = true
 }
 
@@ -271,6 +312,7 @@ async function openEdit(row: Character) {
       model: detail.model || '',
       temperature: detail.temperature ?? 0.7,
       avatar_url: detail.avatar_url || '',
+      allow_relay: Boolean(detail.allow_relay),
     }
     showEdit.value = true
   } catch (e: any) {
@@ -293,6 +335,7 @@ async function createCharacter() {
         model: form.value.model || undefined,
         temperature: form.value.temperature,
         avatar_url: form.value.avatar_url || undefined,
+        allow_relay: form.value.allow_relay,
       }),
     })
     ElMessage.success('角色创建成功')
@@ -320,6 +363,7 @@ async function updateCharacter() {
         model: editForm.value.model || undefined,
         temperature: editForm.value.temperature,
         avatar_url: editForm.value.avatar_url || undefined,
+        allow_relay: editForm.value.allow_relay,
       }),
     })
     ElMessage.success('保存成功')

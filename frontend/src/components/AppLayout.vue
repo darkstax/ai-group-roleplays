@@ -122,6 +122,7 @@ import { useAuthStore } from '../stores/auth'
 import { useTheme } from '../composables/useTheme'
 import { useSidebar } from '../composables/useSidebar'
 import { useResponsive } from '../composables/useResponsive'
+import { useApi } from '../composables/useApi'
 import MobileTabBar from './MobileTabBar.vue'
 import MobileDrawer from './MobileDrawer.vue'
 import {
@@ -134,11 +135,12 @@ const auth = useAuthStore()
 const { theme, toggleTheme } = useTheme()
 const { collapsed, toggleSidebar } = useSidebar()
 const { navMode } = useResponsive()
+const { logout } = useApi()
 const drawerOpen = ref(false)
 
-function handleCommand(cmd: string) {
+async function handleCommand(cmd: string) {
   if (cmd === 'logout') {
-    auth.logout()
+    await logout()
     router.push('/login')
   } else if (cmd === 'account') {
     router.push('/settings/account')

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from app.deps import get_current_user
-from app.models import RoomCreateRequest, RoomUpdateRequest, MessageCreateRequest
+from app.models import RoomCreateRequest, RoomUpdateRequest, MessageCreateRequest, MessageUpdateRequest
 from app.database import get_db
 import aiosqlite
 
@@ -83,3 +83,34 @@ async def create_message(room_id: int, req: MessageCreateRequest, user: dict = D
     )
     await db.commit()
     return {"id": cursor.lastrowid}
+
+
+@router.put("/{room_id}/messages/{message_id}")
+async def update_message(
+    room_id: int,
+    message_id: int,
+    req: MessageUpdateRequest,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    rows = await db.execute_fetchall(
+        """
+        SELECT m.id
+        FROM messages m
+        JOIN rooms r ON r.id = m.room_id
+        WHERE m.id = ? AND m.room_id = ? AND r.user_id = ?
+        """,
+        (message_id, room_id, user["id"]),
+    )
+    if not rows:
+        raise HTTPException(404, "Message not found")
+    await db.execute(
+        "UPDATE messages SET content = ?, iv = ? WHERE id = ?",
+        (req.content, req.iv, message_id),
+    )
+    await db.execute(
+        "UPDATE rooms SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (room_id,),
+    )
+    await db.commit()
+    return {"ok": True}

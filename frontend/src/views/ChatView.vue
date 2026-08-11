@@ -95,15 +95,14 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
 import { useResponsive } from '../composables/useResponsive'
 import { useCryptoStore } from '../stores/crypto'
-import { useAuthStore } from '../stores/auth'
+import { readSSE } from '../utils/sse'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ChatBubble from '../components/ChatBubble.vue'
 import { ArrowLeft, MoreFilled } from '@element-plus/icons-vue'
 
 const route = useRoute()
-const { request } = useApi()
+const { request, rawRequest } = useApi()
 const crypto = useCryptoStore()
-const auth = useAuthStore()
 const { isMobile } = useResponsive()
 const roomId = route.params.id as string
 const roomName = ref('')
@@ -149,13 +148,6 @@ let characterCardsMap: Record<string, any> = {}
 let msgKeyCounter = 0
 let abortController: AbortController | null = null
 
-function toHeaderValue(value: string): string {
-  try {
-    return encodeURIComponent(value).replace(/%([0-9A-F]{2})/g, (_, p1) => String.fromCharCode(parseInt(p1, 16)))
-  } catch {
-    return value
-  }
-}
 const showMoreMenu = ref(false)
 
 const isDeepseekV4 = computed(() => defaultModel.value.includes('deepseek-v4'))
@@ -313,13 +305,18 @@ async function saveEdit() {
       ElMessage.error('编辑失败: ' + e.message)
     }
   } else {
-    // AI message edited → update local only, don't re-trigger
-    const idx = messages.value.findIndex((m: any) => m.id === target.id)
-    if (idx >= 0) {
-      messages.value[idx].content = newContent
+    try {
+      const { encrypted, iv } = await crypto.encryptData(newContent)
+      await request(`/rooms/${roomId}/messages/${target.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ content: encrypted, iv }),
+      })
+      const idx = messages.value.findIndex((m: any) => m.id === target.id)
+      if (idx >= 0) messages.value[idx].content = newContent
+      ElMessage.success('已保存修改')
+    } catch (e: any) {
+      ElMessage.error('编辑失败: ' + e.message)
     }
-    // AI edit: update local only (no server-side update endpoint)
-    ElMessage.success('已修改（仅本地，刷新页面后恢复原内容）')
   }
   editTarget.value = null
 }
@@ -398,13 +395,11 @@ async function triggerRelay() {
 
     const history = messages.value.map((m: any) => ({ role: m.role, speaker: m.speaker, content: m.content }))
 
-    const resp = await fetch(`/api/rooms/${roomId}/relay`, {
+    const resp = await rawRequest(`/rooms/${roomId}/relay`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${auth.token}`,
         'X-Api-Key': apiKey,
-        'X-Provider-Id': toHeaderValue(providerId),
       },
       body: JSON.stringify({ config: configWithThinking, history, provider_id: providerId, base_url: baseUrl }),
       signal: abortController.signal,
@@ -416,61 +411,48 @@ async function triggerRelay() {
       return
     }
 
-    const reader = resp.body?.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let currentEvent = ''
+    let relayFailed = false
+    let roundCompleted = false
 
-    function processLine(line: string) {
-      if (line.startsWith('event: ')) {
-        currentEvent = line.slice(7).trim()
-      } else if (line.startsWith('data: ')) {
-        try {
-          const data = JSON.parse(line.slice(6))
-          if (currentEvent === 'token') {
-            const last = messages.value[messages.value.length - 1]
-            if (last?.speaker === data.speaker && last?.role === 'assistant' && last?._streaming) {
-              last.content += data.delta
-            } else {
-              messages.value.push({ role: 'assistant', speaker: data.speaker, content: data.delta, _key: ++msgKeyCounter, _streaming: true })
-            }
-            scrollToBottom()
-          } else if (currentEvent === 'turn_done') {
-            const last = messages.value.find((m: any) => m.speaker === data.speaker && m._streaming)
-            if (last) last._streaming = false
-            relayStatus.value = `${data.speaker} 完成`
-          } else if (currentEvent === 'round_done') {
-            relayStatus.value = '保存中...'
-          } else if (currentEvent === 'error') {
-            relayStatus.value = `${data.speaker} 出错: ${data.error}`
-          }
-        } catch {}
-        // Reset event type after processing data
-        currentEvent = ''
+    for await (const event of readSSE(resp.body)) {
+      let data: any
+      try {
+        data = JSON.parse(event.data)
+      } catch {
+        relayFailed = true
+        relayStatus.value = '接力响应格式错误，请重试'
+        break
+      }
+
+      if (event.event === 'token') {
+        const last = messages.value[messages.value.length - 1]
+        if (last?.speaker === data.speaker && last?.role === 'assistant' && last?._streaming) {
+          last.content += data.delta
+        } else {
+          messages.value.push({ role: 'assistant', speaker: data.speaker, content: data.delta, _key: ++msgKeyCounter, _streaming: true, _complete: false })
+        }
+        scrollToBottom()
+      } else if (event.event === 'turn_done') {
+        const last = [...messages.value].reverse().find((m: any) => m.speaker === data.speaker && m._streaming)
+        if (last) {
+          last._streaming = false
+          last._complete = true
+        }
+        relayStatus.value = `${data.speaker} 完成`
+      } else if (event.event === 'round_done') {
+        roundCompleted = true
+        relayStatus.value = '保存中...'
+      } else if (event.event === 'error') {
+        relayFailed = true
+        const last = [...messages.value].reverse().find((m: any) => m.speaker === data.speaker && m._streaming)
+        if (last) last._streaming = false
+        relayStatus.value = `${data.speaker} 出错: ${data.error}`
       }
     }
 
-    while (reader) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        processLine(line)
-      }
-    }
-
-    // Process any remaining buffer content
-    if (buffer.trim()) {
-      for (const line of buffer.split('\n')) {
-        processLine(line)
-      }
-    }
-
-    // Save all unsaved AI messages to DB
-    const unsaved = messages.value.filter((m: any) => m.role === 'assistant' && !m.id)
+    // Persist only turns explicitly completed by the server.
+    const unsaved = messages.value.filter((m: any) => m.role === 'assistant' && !m.id && m._complete)
+    let saveFailures = 0
     for (const m of unsaved) {
       try {
         const { encrypted, iv } = await crypto.encryptData(m.content)
@@ -479,9 +461,18 @@ async function triggerRelay() {
           body: JSON.stringify({ content: encrypted, iv, speaker: m.speaker, role: 'assistant' }),
         })
         m.id = saved.id
-      } catch {}
+        delete m._complete
+      } catch {
+        saveFailures += 1
+      }
     }
-    relayStatus.value = ''
+    // Discard partial failed turns so they cannot enter the next model context.
+    messages.value = messages.value.filter((m: any) => m.id || m.role !== 'assistant' || m._complete)
+    if (saveFailures > 0) {
+      ElMessage.warning(`${saveFailures} 条 AI 消息保存失败，将在下次操作时重试`)
+    }
+    if (!relayFailed && roundCompleted) relayStatus.value = ''
+    if (!relayFailed && !roundCompleted) relayStatus.value = '连接提前结束，请重试'
   } catch (e: any) {
     if (e.name === 'AbortError') {
       relayStatus.value = '已取消'

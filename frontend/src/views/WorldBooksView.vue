@@ -19,6 +19,13 @@
             <el-badge :value="row.entry_count ?? '-'" :max="999" type="info" />
           </template>
         </el-table-column>
+        <el-table-column label="接力复用" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.allow_relay ? 'success' : 'info'" size="small">
+              {{ row.allow_relay ? '已允许' : '未允许' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column prop="updated_at" label="更新时间" width="180" />
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
@@ -38,6 +45,9 @@
               <div class="text-xs" style="color:var(--theme-text-muted)">{{ book.description || '' }}</div>
               <div class="text-xs mt-1">
                 <el-tag size="small" type="info">{{ book.entry_count ?? 0 }} 条目</el-tag>
+                <el-tag class="ml-1" :type="book.allow_relay ? 'success' : 'info'" size="small">
+                  {{ book.allow_relay ? '可用于接力' : '仅保存' }}
+                </el-tag>
               </div>
             </div>
           </div>
@@ -78,6 +88,21 @@
           </el-form-item>
           <el-form-item label="描述">
             <el-input v-model="editingBook.description" type="textarea" :rows="2" />
+          </el-form-item>
+          <el-alert
+            type="warning"
+            show-icon
+            :closable="false"
+            title="明文素材库提醒"
+            description="世界书条目会以明文进入全站去重素材库；聊天内容和房间配置仍按用户密钥加密。此开关只控制是否允许房间接力按关键词读取并发送给模型供应商。"
+            class="mb-3"
+          />
+          <el-form-item label="允许用于房间接力">
+            <el-switch
+              v-model="editingBook.allow_relay"
+              active-text="允许复用到房间接力"
+              inactive-text="仅保存，不参与接力"
+            />
           </el-form-item>
         </el-form>
       </el-card>
@@ -244,6 +269,21 @@
             placeholder="可选描述"
           />
         </el-form-item>
+        <el-alert
+          type="warning"
+          show-icon
+          :closable="false"
+          title="明文素材库提醒"
+          description="世界书条目会以明文进入全站去重素材库；聊天内容和房间配置仍按用户密钥加密。此开关只控制是否允许房间接力按关键词读取并发送给模型供应商。"
+          class="mb-3"
+        />
+        <el-form-item label="允许用于房间接力">
+          <el-switch
+            v-model="createForm.allow_relay"
+            active-text="允许复用到房间接力"
+            inactive-text="仅保存，不参与接力"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -277,6 +317,7 @@ interface WorldBookSummary {
   id: number
   name: string
   description: string
+  allow_relay?: boolean | number
   entry_count?: number
   created_at: string
   updated_at: string
@@ -286,6 +327,7 @@ interface WorldBookDetail {
   id: number
   name: string
   description: string
+  allow_relay: boolean
   entries: WorldBookEntry[]
   created_at: string
   updated_at: string
@@ -305,7 +347,7 @@ const loading = ref(false)
 
 const showCreate = ref(false)
 const creating = ref(false)
-const createForm = ref({ name: '', description: '' })
+const createForm = ref({ name: '', description: '', allow_relay: false })
 
 // ─── Edit state ──────────────────────────────────────────
 
@@ -349,7 +391,11 @@ onMounted(() => {
 async function fetchBooks() {
   loading.value = true
   try {
-    books.value = await request('/worldbooks')
+    const data = await request('/worldbooks')
+    books.value = data.map((book: WorldBookSummary) => ({
+      ...book,
+      allow_relay: Boolean(book.allow_relay),
+    }))
   } catch (e: any) {
     ElMessage.error(e.message || '加载世界书列表失败')
   } finally {
@@ -391,11 +437,12 @@ async function createBook() {
         name: createForm.value.name.trim(),
         description: createForm.value.description.trim(),
         entries: [],
+        allow_relay: createForm.value.allow_relay,
       }),
     })
     ElMessage.success('创建成功')
     showCreate.value = false
-    createForm.value = { name: '', description: '' }
+    createForm.value = { name: '', description: '', allow_relay: false }
     await fetchBooks()
   } catch (e: any) {
     ElMessage.error(e.message || '创建失败')
@@ -463,12 +510,24 @@ async function onFileSelected(event: Event) {
   const name = bookData.name || bookData.comment || file.name.replace(/\.json$/i, '')
 
   try {
+    await ElMessageBox.confirm(
+      '导入的世界书默认仅保存，不参与房间接力。导入后可在编辑页打开“允许用于房间接力”。',
+      '导入确认',
+      { type: 'warning', confirmButtonText: '继续导入', cancelButtonText: '取消' }
+    )
+  } catch {
+    input.value = ''
+    return
+  }
+
+  try {
     await request('/worldbooks', {
       method: 'POST',
       body: JSON.stringify({
         name,
         description: bookData.description || '',
         entries,
+        allow_relay: false,
       }),
     })
     ElMessage.success(`已导入「${name}」（${entries.length} 条目）`)
@@ -512,6 +571,7 @@ async function openBook(id: number) {
       book.entries = []
     }
     editingBook.value = book
+    editingBook.value.allow_relay = Boolean(book.allow_relay)
     entrySearch.value = ''
     expandedEntries.value = ''
   } catch (e: any) {
@@ -540,6 +600,7 @@ async function saveBook() {
         name: editingBook.value.name.trim(),
         description: editingBook.value.description?.trim() ?? '',
         entries: editingBook.value.entries,
+        allow_relay: editingBook.value.allow_relay,
       }),
     })
     ElMessage.success('保存成功')

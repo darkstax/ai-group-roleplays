@@ -37,8 +37,19 @@
               :key="char.id"
               :label="char.name"
               :value="char.id"
-            />
+              :disabled="!char.allow_relay"
+            >
+              <div class="world-book-option">
+                <span>{{ char.name }}</span>
+                <span class="description">
+                  {{ char.allow_relay ? '已允许用于房间接力' : '未允许复用，需先到角色卡管理中开启' }}
+                </span>
+              </div>
+            </el-option>
           </el-select>
+          <div class="form-tip">
+            角色卡内容在素材库中明文去重保存；只有开启“允许用于房间接力”的角色卡才会被接力读取并发送给模型供应商。
+          </div>
         </el-form-item>
 
         <!-- 接力顺序拖拽排序 -->
@@ -153,13 +164,20 @@
               :key="book.id"
               :label="book.name"
               :value="book.id"
+              :disabled="!book.allow_relay"
             >
               <div class="world-book-option">
                 <span>{{ book.name }}</span>
-                <span class="description" v-if="book.description">{{ book.description }}</span>
+                <span class="description">
+                  <template v-if="book.allow_relay">{{ book.description || '已允许用于房间接力' }}</template>
+                  <template v-else>未允许复用，需先到世界书管理中开启</template>
+                </span>
               </div>
             </el-option>
           </el-select>
+          <div class="form-tip">
+            世界书条目在素材库中明文去重保存；只有开启“允许用于房间接力”的世界书才会被接力匹配并发送给模型供应商。
+          </div>
         </el-form-item>
       </el-card>
 
@@ -250,9 +268,10 @@ interface Character {
   model?: string
   temperature?: number
   avatar_url?: string
+  allow_relay?: boolean | number
   created_at: string
 }
-interface WorldBook { id: number; name: string; description: string }
+interface WorldBook { id: number; name: string; description: string; allow_relay?: boolean | number }
 
 interface RoomConfig {
   system_prompt: string
@@ -438,6 +457,17 @@ async function loadWorldBooks() {
 }
 
 async function handleSave() {
+  const blockedCharacters = characters.value.filter(c => config.character_ids.map(String).includes(String(c.id)) && !c.allow_relay)
+  if (blockedCharacters.length > 0) {
+    ElMessage.error(`以下角色卡未允许用于接力：${blockedCharacters.map(c => c.name).join('、')}`)
+    return
+  }
+  const blockedWorldBooks = worldBooks.value.filter(w => config.world_book_ids.map(String).includes(String(w.id)) && !w.allow_relay)
+  if (blockedWorldBooks.length > 0) {
+    ElMessage.error(`以下世界书未允许用于接力：${blockedWorldBooks.map(w => w.name).join('、')}`)
+    return
+  }
+
   saving.value = true
   try {
     // 同步 relay_order

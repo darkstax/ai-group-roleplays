@@ -1,5 +1,0 @@
-__pycache__/
-.claude/
-*.pyc
-knowledge/quill_kb.db
-worldbooks/bindings.json

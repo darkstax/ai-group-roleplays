@@ -5,6 +5,7 @@ data/
 *.db
 .worktrees/
 .claude/
+.zcode/
 frontend/playwright-report/
 frontend/test-results/
 frontend/.e2e-data/
